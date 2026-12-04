@@ -659,6 +659,73 @@ async def test_save_does_not_retry_other_failures(helper_env, monkeypatch):
     assert calls == ['update_session']
 
 
+async def test_save_waits_out_a_data_cloud_that_is_briefly_away(helper_env, monkeypatch):
+    attempts: list[str] = []
+
+    class FlakyClient(FakeClient):
+        def __init__(self, token):
+            super().__init__(token)
+            self.left = 2
+
+        async def update_session(self, uuid, payload, source=None):
+            attempts.append('update_session')
+            if self.left > 0:
+                self.left -= 1
+                raise DataCloudError(0, 'REQUEST_FAILED', 'cannot reach data cloud')
+            self.updated = payload
+            return {}
+
+    monkeypatch.setattr(helper_module, '_build_client', FlakyClient)
+    monkeypatch.setattr(helper_module, 'SAVE_BACKOFF', 0.01)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+
+    await helper.storage().save(Session(uuid='s1'))
+
+    assert attempts == ['update_session', 'update_session', 'update_session']
+    assert helper.client.updated is not None
+
+
+async def test_save_gives_up_after_the_last_attempt(helper_env, monkeypatch):
+    attempts: list[str] = []
+
+    class DownClient(FakeClient):
+        async def update_session(self, uuid, payload, source=None):
+            attempts.append('update_session')
+            raise DataCloudError(0, 'REQUEST_FAILED', 'cannot reach data cloud')
+
+    monkeypatch.setattr(helper_module, '_build_client', DownClient)
+    monkeypatch.setattr(helper_module, 'SAVE_BACKOFF', 0.01)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+
+    with pytest.raises(DataCloudError) as caught:
+        await helper.storage().save(Session(uuid='s1'))
+
+    assert caught.value.code == 'REQUEST_FAILED'
+    assert len(attempts) == helper_module.SAVE_ATTEMPTS
+
+
+async def test_close_waits_for_a_turn_record_in_flight(helper_env):
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def slow_write(self, **kwargs):
+        await release.wait()
+        order.append('write')
+
+    FakeApp.behavior = None
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    await helper.chat('hi', 'p', 'a')
+    FakeApp.last.write_turn_memory = slow_write.__get__(FakeApp.last, FakeApp)
+
+    session = FakeApp.last.session_mgr.sessions_map['s1']
+    helper.record_turn(FakeApp.last, session, None)
+    asyncio.get_running_loop().call_later(0.02, release.set)
+    await helper.close()
+
+    assert order == ['write']
+    assert helper.client.closed is True
+
+
 async def test_agent_not_found_is_not_persisted(helper_env):
     helper = helper_module.ChatHelper('s1', 't', 'u1')
     with pytest.raises(DataCloudError):
