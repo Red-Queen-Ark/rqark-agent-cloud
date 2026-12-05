@@ -57,8 +57,8 @@ code.
 acceptable when the test that covers this behaviour is named. When the change is
 behaviour no test reaches, paste the command output or the screenshot.
 
-A green pipeline is necessary and not sufficient. It does not authorize a merge on
-its own.
+Passing checks locally is necessary and not sufficient. It does not authorize a
+merge on its own.
 
 Merging:
 
@@ -121,7 +121,7 @@ Tags are created only on `main`, only after the version commit is merged, and ne
 
 ## Before opening a pull request
 
-- Run the `Test` workflow's commands locally first; CI runs the same ones.
+- There is no CI test workflow; run the checks locally before pushing.
 - Format, lint and test the code with the commands listed in `AGENTS.md`.
 - Check the commit subject against the rules above.
 - Check the pull request body against the three-section template.
