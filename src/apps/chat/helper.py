@@ -33,6 +33,17 @@ COMPACT_COMMAND = '/compact'
 TOKEN_REFRESH_WAIT = 90.0
 TOKEN_REFRESH_POLL = 0.05
 TOKEN_REQUEST_INTERVAL = 10.0
+SAVE_ATTEMPTS = 4
+SAVE_BACKOFF = 0.5
+SAVE_BACKOFF_MAX = 4.0
+WRITE_DRAIN_TIMEOUT = 20.0
+_TRANSIENT_STATUS = frozenset({502, 503, 504})
+_TRANSIENT_CODE = 'REQUEST_FAILED'
+
+
+def _transient(error: DataCloudError) -> bool:
+    """Whether the same request is worth sending again: the cloud was unreachable, not refusing."""
+    return error.code == _TRANSIENT_CODE or error.status_code in _TRANSIENT_STATUS
 
 
 async def _watch_progress(stream: RoomStream, idle: asyncio.Timeout) -> None:
@@ -115,6 +126,7 @@ class ChatHelper:
         self._token_generation = 0
         self.client = _build_client(token)
         self.client.on_unauthorized = self._wait_for_fresh_token
+        self._writes: set[asyncio.Task] = set()
         self.persisted = False
 
     @property
@@ -300,7 +312,7 @@ class ChatHelper:
         self.persisted = True
         if needs_title:
             await app.chat_helper.gen_title(session.uuid, content)
-        _record_turn(app, session, extras)
+        self.record_turn(app, session, extras)
         return session
 
     async def _expand_sop(self, content: str) -> str:
@@ -345,10 +357,51 @@ class ChatHelper:
         return reverted
 
     async def close(self) -> None:
+        """Close the shared client once nothing is still writing through it.
+
+        The turn record runs in its own task on this same client, so a retire
+        that closed the client first turned a write in flight into
+        "Cannot send a request, as the client has been closed" and dropped the
+        turn's memory. Waiting for those tasks is the point of this method.
+        """
+        await self.drain_writes(WRITE_DRAIN_TIMEOUT)
         await self.client.aclose()
+
+    def record_turn(self, app: AgentApp, session: Session, extras: dict[str, object] | None) -> None:
+        """Record the finished turn without making the answer wait for it.
+
+        The write is its own task: it costs up to a model call and a few cloud
+        requests, and the answer has already been streamed. The app logs a
+        failure; nothing here can reach the socket.
+        """
+        try:
+            task = asyncio.create_task(app.write_turn_memory(session_id=session.uuid, source=SOURCE, session=session, extras=extras))
+        except RuntimeError:
+            logger.warning('no running loop, the turn was not recorded session=%s', session.uuid)
+            return
+        _background_writes.add(task)
+        self._writes.add(task)
+        task.add_done_callback(_background_writes.discard)
+        task.add_done_callback(self._writes.discard)
+
+    async def drain_writes(self, timeout: float) -> None:
+        """Wait for this helper's turn records, up to timeout."""
+        await _wait_for(self._writes, timeout, 'turn records')
 
 
 _background_writes: set[asyncio.Task] = set()
+
+
+async def _wait_for(tasks: set[asyncio.Task], timeout: float, what: str) -> None:
+    pending = [task for task in tasks if not task.done()]
+    if not pending:
+        return
+    logger.warning('waiting for %d pending %s', len(pending), what)
+    try:
+        async with asyncio.timeout(timeout):
+            await asyncio.gather(*pending, return_exceptions=True)
+    except TimeoutError:
+        logger.error('gave up waiting for %s after %.1fs', what, timeout)
 
 
 async def drain_writes(timeout: float) -> None:
@@ -357,31 +410,7 @@ async def drain_writes(timeout: float) -> None:
     A task nobody awaits dies with the loop, which drops the memory of the last
     turn of every session that was being answered when the deploy started.
     """
-    pending = [task for task in _background_writes if not task.done()]
-    if not pending:
-        return
-    logger.warning('waiting for %d pending turn records', len(pending))
-    try:
-        async with asyncio.timeout(timeout):
-            await asyncio.gather(*pending, return_exceptions=True)
-    except TimeoutError:
-        logger.error('gave up waiting for turn records after %.1fs', timeout)
-
-
-def _record_turn(app: AgentApp, session: Session, extras: dict[str, object] | None) -> None:
-    """Record the finished turn without making the answer wait for it.
-
-    The write is its own task: it costs up to a model call and a few cloud
-    requests, and the answer has already been streamed. The app logs a failure;
-    nothing here can reach the socket.
-    """
-    try:
-        task = asyncio.create_task(app.write_turn_memory(session_id=session.uuid, source=SOURCE, session=session, extras=extras))
-    except RuntimeError:
-        logger.warning('no running loop, the turn was not recorded session=%s', session.uuid)
-        return
-    _background_writes.add(task)
-    task.add_done_callback(_background_writes.discard)
+    await _wait_for(_background_writes, timeout, 'turn records')
 
 
 class RefreshingStorage(CloudStorage):
@@ -390,16 +419,29 @@ class RefreshingStorage(CloudStorage):
         self._helper = helper
 
     async def save(self, session: Session) -> None:
-        generation = self._helper.token_generation
-        try:
-            await super().save(session)
-        except DataCloudError as error:
-            if error.status_code != 401:
-                raise
-            logger.warning('session save refused, waiting for a fresh token session=%s', session.uuid)
-            if not await self._helper.wait_for_token(generation, TOKEN_REFRESH_WAIT, ask=True):
-                raise
-            await super().save(session)
+        """Write the session, waiting out a data cloud that is briefly away.
+
+        A turn already streamed to the user has no other copy until this write
+        lands, so a connection reset on the first attempt must not be the end of
+        it: the data cloud coming back is the normal case during a redeploy. A
+        refusal is not retried, only an unreachable call.
+        """
+        for attempt in range(1, SAVE_ATTEMPTS + 1):
+            generation = self._helper.token_generation
+            try:
+                await super().save(session)
+                return
+            except DataCloudError as error:
+                if error.status_code == 401:
+                    logger.warning('session save refused, waiting for a fresh token session=%s', session.uuid)
+                    if not await self._helper.wait_for_token(generation, TOKEN_REFRESH_WAIT, ask=True):
+                        raise
+                    continue
+                if not _transient(error) or attempt == SAVE_ATTEMPTS:
+                    raise
+                delay = min(SAVE_BACKOFF * 2 ** (attempt - 1), SAVE_BACKOFF_MAX)
+                logger.warning('session save failed, retrying in %.1fs session=%s attempt=%d error=%s', delay, session.uuid, attempt, error)
+                await asyncio.sleep(delay)
 
 
 async def revert_session(session_id: str, message_id: str, token: str, user_id: str) -> bool:
