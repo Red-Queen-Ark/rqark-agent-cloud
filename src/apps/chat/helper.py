@@ -135,15 +135,6 @@ class ChatHelper:
         return self._token_generation
 
     def _adopt_source(self, info: dict | None) -> str:
-        """Take the source the session was filed under, instead of stamping our own.
-
-        A session names the application that created it, and that is what the
-        client lists its sessions by. Writing our constant over it would move a
-        session started by another client (the browser extension, for one) out of
-        that client's list on its first turn. The value comes from a row the user
-        owns, so there is nothing here for a caller to choose: a session that
-        names no source keeps the one this app creates with.
-        """
         source = (info or {}).get('source') or SOURCE
         if source != self.source:
             logger.info('chat adopts the session source session=%s source=%s', self.session_id, source)
