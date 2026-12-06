@@ -128,10 +128,18 @@ class ChatHelper:
         self.client.on_unauthorized = self._wait_for_fresh_token
         self._writes: set[asyncio.Task] = set()
         self.persisted = False
+        self.source = SOURCE
 
     @property
     def token_generation(self) -> int:
         return self._token_generation
+
+    def _adopt_source(self, info: dict | None) -> str:
+        source = (info or {}).get('source') or SOURCE
+        if source != self.source:
+            logger.info('chat adopts the session source session=%s source=%s', self.session_id, source)
+            self.source = source
+        return self.source
 
     async def update_token(self, token: str | None) -> None:
         fresh = token or ''
@@ -167,12 +175,12 @@ class ChatHelper:
             raise DataCloudError(401, 'UNAUTHORIZED', 'the data cloud token expired and no fresh one arrived')
 
     def storage(self) -> CloudStorage:
-        return RefreshingStorage(self, source=SOURCE, list_source=SOURCE)
+        return RefreshingStorage(self, source=self.source, list_source=self.source)
 
     def extras(self, agent_id: str | None) -> dict[str, object] | None:
         if not agent_id:
             return None
-        return {CLIENT_KEY: self.client, AGENT_KEY: agent_id, SOURCE_KEY: SOURCE}
+        return {CLIENT_KEY: self.client, AGENT_KEY: agent_id, SOURCE_KEY: self.source}
 
     async def _save_partial(self, app: AgentApp, session: Session, saved: int, content: str, turn: list[Message], images: list[str] | None = None) -> None:
         """Store a stopped turn as far as it got.
@@ -267,6 +275,7 @@ class ChatHelper:
             logger.error('provider not found session=%s provider=%s', self.session_id, provider_name)
             raise DataCloudError(404, 'PROVIDER_NOT_FOUND', f'provider not found: {provider_name}')
         info = await self._session_info()
+        self._adopt_source(info)
         await self._apply_project(info)
         agent = _build_agent(agent_info)
         if self.workspace is not None:
@@ -340,8 +349,10 @@ class ChatHelper:
         logger.info('compact done session=%s', self.session_id)
 
     async def revert(self, message_id: str) -> Session | None:
-        manager = SessionManager(CloudStorage(self.client, source=SOURCE, list_source=SOURCE))
-        if not await self._load_session(manager, await self._session_info()):
+        info = await self._session_info()
+        self._adopt_source(info)
+        manager = SessionManager(CloudStorage(self.client, source=self.source, list_source=self.source))
+        if not await self._load_session(manager, info):
             logger.warning('refusing to revert a missing session session=%s', self.session_id)
             return None
         session = manager.sessions_map.get(self.session_id)
@@ -375,7 +386,7 @@ class ChatHelper:
         failure; nothing here can reach the socket.
         """
         try:
-            task = asyncio.create_task(app.write_turn_memory(session_id=session.uuid, source=SOURCE, session=session, extras=extras))
+            task = asyncio.create_task(app.write_turn_memory(session_id=session.uuid, source=self.source, session=session, extras=extras))
         except RuntimeError:
             logger.warning('no running loop, the turn was not recorded session=%s', session.uuid)
             return

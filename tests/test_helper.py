@@ -19,12 +19,13 @@ class FakeConfig:
 class FakeClient:
     sops: list[dict] = []
     projects: dict[str, dict] = {}
+    session_info: dict | None = {'id': 's1', 'title': '', 'source': '', 'project_id': None, 'plan_items': [], 'created_at': '2026-01-01T00:00:00+00:00', 'updated_at': '2026-01-01T00:00:00+00:00'}
 
     def __init__(self, token):
         self.config = FakeConfig(token)
         self.calls: list[str] = []
         self.closed = False
-        self.session_info: dict | None = {'id': 's1', 'title': '', 'project_id': None, 'plan_items': [], 'created_at': '2026-01-01T00:00:00+00:00', 'updated_at': '2026-01-01T00:00:00+00:00'}
+        self.session_info = dict(type(self).session_info or {})
         self.messages: list[dict] = []
         self.get_session_error: DataCloudError | None = None
         self.updated: dict | None = None
@@ -188,6 +189,7 @@ def helper_env(monkeypatch):
     FakeApp.fail_save = False
     FakeClient.sops = []
     FakeClient.projects = {}
+    FakeClient.session_info = {'id': 's1', 'title': '', 'source': '', 'project_id': None, 'plan_items': [], 'created_at': '2026-01-01T00:00:00+00:00', 'updated_at': '2026-01-01T00:00:00+00:00'}
     FakeCompactor.summary = 'a summary'
     monkeypatch.setattr(helper_module, '_build_client', FakeClient)
     monkeypatch.setattr(helper_module, '_build_provider', FakeProvider)
@@ -282,6 +284,36 @@ async def test_a_finished_turn_is_recorded_in_the_background(helper_env):
     assert writes[0]['source'] == 'AGENT_CLOUD'
     assert writes[0]['allow_state_update'] is True
     assert set(writes[0]['extras']) == {'data_cloud', 'agent_id', 'source'}
+
+
+async def test_a_finished_turn_is_recorded_under_the_sessions_own_source(helper_env):
+    FakeClient.session_info = {'id': 's1', 'title': '', 'source': 'WEB_EXTENSION', 'project_id': None, 'plan_items': [], 'created_at': '2026-01-01T00:00:00+00:00', 'updated_at': '2026-01-01T00:00:00+00:00'}
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    await helper.chat('hi', 'p', 'a')
+    await asyncio.sleep(0)
+
+    assert helper.source == 'WEB_EXTENSION'
+    assert FakeApp.last.turn_writes[0]['source'] == 'WEB_EXTENSION'
+    assert FakeApp.last.turn_writes[0]['extras']['source'] == 'WEB_EXTENSION'
+    assert helper.storage().source == 'WEB_EXTENSION'
+
+
+async def test_the_saved_session_keeps_the_source_it_was_filed_under(helper_env):
+    FakeClient.session_info = {'id': 's1', 'title': '', 'source': 'WEB_EXTENSION', 'project_id': None, 'plan_items': [], 'created_at': '2026-01-01T00:00:00+00:00', 'updated_at': '2026-01-01T00:00:00+00:00'}
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    await helper.chat('hi', 'p', 'a')
+
+    storage = helper.storage()
+    assert storage.source == 'WEB_EXTENSION'
+    assert storage.list_source == 'WEB_EXTENSION'
+
+
+async def test_a_session_without_a_source_is_stamped_agent_cloud(helper_env):
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    await helper.chat('hi', 'p', 'a')
+
+    assert helper.source == 'AGENT_CLOUD'
+    assert helper.storage().source == 'AGENT_CLOUD'
 
 
 async def test_a_slow_writer_does_not_delay_the_answer(helper_env, monkeypatch):
