@@ -7,9 +7,9 @@ requires-python = ">=3.14"
 dependencies = [
     "uvicorn>=0.49.0",
     "fastapi>=0.141.1",
-    "rqark-app==0.14.2",
-    "rqark-sandbox==0.1.2",
-    "rqark-core==0.5.7",
+    "rqark-app==0.14.4",
+    "rqark-sandbox==0.1.3",
+    "rqark-core==0.5.9",
     "websockets>=17.1",
     "redis[hiredis]>=5.2.0",
     "pywebpush>=2.3.0",
