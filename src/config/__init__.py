@@ -88,5 +88,10 @@ VOICE_LEASE_TTL = _int_env('VOICE_LEASE_TTL', '360')
 
 # Sandbox
 SANDBOX_ENABLED = _bool_env('SANDBOX_ENABLED', 'true')
-SANDBOX_IMAGE = os.getenv('SANDBOX_IMAGE', 'ubuntu:24.04')
+SANDBOX_IMAGE_NAME = os.getenv('SANDBOX_IMAGE', 'ghcr.io/red-queen-ark/rqark-sandbox-skills')
+SANDBOX_IMAGE_DIGEST = os.getenv('SANDBOX_IMAGE_DIGEST', '')
+
+# A digest wins over the tag: a later push to the same tag cannot change what a
+# new container starts from, and only new containers read this at all.
+SANDBOX_IMAGE = f'{SANDBOX_IMAGE_NAME}@{SANDBOX_IMAGE_DIGEST}' if SANDBOX_IMAGE_DIGEST else SANDBOX_IMAGE_NAME
 WORKSPACE_START_TIMEOUT = _float_env('WORKSPACE_START_TIMEOUT', '30')

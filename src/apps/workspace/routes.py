@@ -13,6 +13,7 @@ from rqark_app.types.cloud import CloudConfig
 from rqark_sandbox.project import load_project, project_subdir
 from rqark_sandbox.workspace import Entry, FileTooLargeError, Workspace, WorkspaceNotReadyError, is_sensitive, redact
 
+from src.apps.workspace import skills
 from src.config import DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_IMAGE, WORKSPACE_MAX_BYTES, WORKSPACE_START_TIMEOUT
 from src.middleware.auth import AuthError, get_bearer, get_current_user
 
@@ -225,3 +226,55 @@ async def delete_path(user: User, token: Annotated[str, Depends(get_bearer)], pa
     relative = workspace.relative(path)
     await asyncio.to_thread(workspace.delete, path)
     return {'path': relative, 'deleted': True}
+
+
+class SkillModel(BaseModel):
+    name: str
+    description: str
+    dir: str
+
+
+class SkillListModel(BaseModel):
+    skills: list[SkillModel]
+
+
+class SkillInstallRequest(BaseModel):
+    name: str
+
+
+@router.get('/skills', response_model=SkillListModel)
+async def list_skills(user: User, token: Annotated[str, Depends(get_bearer)]):
+    """The skills in the caller's volume: the whole root, never a project subdirectory."""
+    workspace = await _workspace(user, token, None)
+    await _ready(workspace)
+    rows = await asyncio.to_thread(skills.skill_rows, workspace)
+    return SkillListModel(skills=[SkillModel(**row) for row in rows])
+
+
+@router.post('/skills/install', response_model=SkillModel)
+async def install_skill(body: SkillInstallRequest, user: User, token: Annotated[str, Depends(get_bearer)]):
+    """Download one skill from the marketplace and unpack it into the volume, replacing the copy."""
+    workspace = await _workspace(user, token, None)
+    await _ready(workspace)
+    config = CloudConfig(url=DATA_CLOUD_URL, api_key=token)
+    try:
+        async with RQArkDataCloudClient(config, timeout=DATA_CLOUD_TIMEOUT) as client:
+            data = await skills.download(client, body.name)
+    except DataCloudError as error:
+        raise skills.as_auth_error(error) from error
+    try:
+        row = await asyncio.to_thread(skills.install, workspace, body.name, data)
+    except skills.SkillInstallError as error:
+        raise AuthError(400, 'INVALID_SKILL', str(error)) from error
+    return SkillModel(**row)
+
+
+@router.delete('/skills/{name}')
+async def delete_skill(name: str, user: User, token: Annotated[str, Depends(get_bearer)]):
+    workspace = await _workspace(user, token, None)
+    await _ready(workspace)
+    try:
+        path = await asyncio.to_thread(skills.remove, workspace, name)
+    except skills.SkillInstallError as error:
+        raise AuthError(400, 'INVALID_SKILL', str(error)) from error
+    return {'name': name, 'path': path, 'deleted': True}
