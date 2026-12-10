@@ -6,7 +6,7 @@ services:
     environment:
       - DATA_CLOUD_URL=http://server:7302
       - REDIS_SERVER=redis
-      - SANDBOX_IMAGE=${SANDBOX_IMAGE:-ghcr.io/red-queen-ark/rqark-sandbox-skills}
+      - SANDBOX_IMAGE=${SANDBOX_IMAGE:-ghcr.io/red-queen-ark/rqark-sandbox}
       - SANDBOX_IMAGE_DIGEST=${SANDBOX_IMAGE_DIGEST:-}
       - WORKSPACE_MAX_BYTES=${WORKSPACE_MAX_BYTES:-104857600}
       - WORKSPACE_START_TIMEOUT=${WORKSPACE_START_TIMEOUT:-30}

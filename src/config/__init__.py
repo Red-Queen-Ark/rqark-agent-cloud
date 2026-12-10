@@ -88,7 +88,7 @@ VOICE_LEASE_TTL = _int_env('VOICE_LEASE_TTL', '360')
 
 # Sandbox
 SANDBOX_ENABLED = _bool_env('SANDBOX_ENABLED', 'true')
-SANDBOX_IMAGE_NAME = os.getenv('SANDBOX_IMAGE', 'ghcr.io/red-queen-ark/rqark-sandbox-skills')
+SANDBOX_IMAGE_NAME = os.getenv('SANDBOX_IMAGE', 'ghcr.io/red-queen-ark/rqark-sandbox')
 SANDBOX_IMAGE_DIGEST = os.getenv('SANDBOX_IMAGE_DIGEST', '')
 
 SANDBOX_IMAGE = f'{SANDBOX_IMAGE_NAME}@{SANDBOX_IMAGE_DIGEST}' if SANDBOX_IMAGE_DIGEST else SANDBOX_IMAGE_NAME
