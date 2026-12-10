@@ -2,6 +2,7 @@ import os
 
 from rqark_sandbox.config import WORKSPACE_MAX_BYTES as WORKSPACE_MAX_BYTES
 from rqark_sandbox.config import WORKSPACE_SHELL_MAX_BYTES as WORKSPACE_SHELL_MAX_BYTES
+from rqark_sandbox.config import image_ref
 
 
 def _bool_env(name: str, default: str) -> bool:
@@ -88,8 +89,5 @@ VOICE_LEASE_TTL = _int_env('VOICE_LEASE_TTL', '360')
 
 # Sandbox
 SANDBOX_ENABLED = _bool_env('SANDBOX_ENABLED', 'true')
-SANDBOX_IMAGE_NAME = os.getenv('SANDBOX_IMAGE', 'ghcr.io/red-queen-ark/rqark-sandbox')
-SANDBOX_IMAGE_DIGEST = os.getenv('SANDBOX_IMAGE_DIGEST', '')
-
-SANDBOX_IMAGE = f'{SANDBOX_IMAGE_NAME}@{SANDBOX_IMAGE_DIGEST}' if SANDBOX_IMAGE_DIGEST else SANDBOX_IMAGE_NAME
+SANDBOX_IMAGE = image_ref()
 WORKSPACE_START_TIMEOUT = _float_env('WORKSPACE_START_TIMEOUT', '30')
