@@ -244,7 +244,6 @@ class SkillInstallRequest(BaseModel):
 
 @router.get('/skills', response_model=SkillListModel)
 async def list_skills(user: User, token: Annotated[str, Depends(get_bearer)]):
-    """The skills in the caller's volume: the whole root, never a project subdirectory."""
     workspace = await _workspace(user, token, None)
     await _ready(workspace)
     rows = await asyncio.to_thread(skills.skill_rows, workspace)
@@ -253,7 +252,6 @@ async def list_skills(user: User, token: Annotated[str, Depends(get_bearer)]):
 
 @router.post('/skills/install', response_model=SkillModel)
 async def install_skill(body: SkillInstallRequest, user: User, token: Annotated[str, Depends(get_bearer)]):
-    """Download one skill from the marketplace and unpack it into the volume, replacing the copy."""
     workspace = await _workspace(user, token, None)
     await _ready(workspace)
     config = CloudConfig(url=DATA_CLOUD_URL, api_key=token)

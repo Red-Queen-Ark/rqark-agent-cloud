@@ -21,14 +21,12 @@ class SkillInstallError(WorkspaceError):
 
 
 def skill_dir(name: str) -> str:
-    """The container directory of one skill, refusing anything that is not a slug."""
     if not SKILL_NAME.match(name):
         raise SkillInstallError(f'invalid skill name: {name!r}')
     return posixpath.join(SKILLS_ROOT, name)
 
 
 def skill_rows(workspace: Workspace) -> list[dict[str, str]]:
-    """The skills in the volume, read with the same parser the prompt uses."""
     script = f"find {SKILLS_ROOT} -mindepth 2 -maxdepth 2 -type f -name {SKILL_FILE} -printf '%h\\0'"
     result = workspace.run_shell(script)
     if result.exit_code != 0:
@@ -53,11 +51,6 @@ def skill_rows(workspace: Workspace) -> list[dict[str, str]]:
 
 
 def archive_name(data: bytes) -> tuple[str, str]:
-    """Read the central directory of a skill zip: its name, and the root it unpacks from.
-
-    Nothing is written to disk. A zip slip, a symlink, a decompression bomb or a
-    missing SKILL.md is refused here, before a byte reaches the volume.
-    """
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as error:
@@ -95,7 +88,6 @@ def archive_name(data: bytes) -> tuple[str, str]:
 
 
 def install(workspace: Workspace, name: str, data: bytes) -> dict[str, str]:
-    """Unpack one downloaded archive into the skills volume, replacing the old copy."""
     found, root = archive_name(data)
     if found != name:
         raise SkillInstallError(f'archive holds {found!r}, not {name!r}')
@@ -135,7 +127,6 @@ def remove(workspace: Workspace, name: str) -> str:
 
 
 async def download(client: RQArkDataCloudClient, name: str) -> bytes:
-    """The original zip of one skill, from the data cloud marketplace."""
     response = await client.request('GET', f'skills/{name}/download')
     return response.content
 
