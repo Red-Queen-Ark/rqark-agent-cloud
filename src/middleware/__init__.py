@@ -14,8 +14,8 @@ from rqark_sandbox.workspace import (
     WorkspaceError,
     WorkspaceNotReadyError,
 )
+from rqark_voice.errors import VoiceError
 
-from src.apps.asr.errors import AsrError
 from src.config import CORS_ALLOW_CREDENTIALS, CORS_ORIGINS
 from src.middleware.auth import AuthError
 
@@ -41,8 +41,8 @@ def _auth_error_handler(_: Request, error: Exception) -> JSONResponse:
     return JSONResponse(status_code=error.status_code, content={'error': {'code': error.code, 'message': error.message}})
 
 
-def _asr_error_handler(_: Request, error: Exception) -> JSONResponse:
-    assert isinstance(error, AsrError)
+def _voice_error_handler(_: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, VoiceError)
     return JSONResponse(status_code=error.status_code, content={'error': {'code': error.code, 'message': error.message}})
 
 
@@ -60,6 +60,6 @@ def _validation_error_handler(_: Request, error: Exception) -> JSONResponse:
 
 def setup_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AuthError, _auth_error_handler)
-    app.add_exception_handler(AsrError, _asr_error_handler)
+    app.add_exception_handler(VoiceError, _voice_error_handler)
     app.add_exception_handler(WorkspaceError, _workspace_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)

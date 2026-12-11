@@ -32,8 +32,8 @@ src/
 ├── app.py             the FastAPI app: prefix, CORS, exception handlers, routers
 ├── apps/
 │   ├── chat/          the conversation socket, replay, revert, images, idle sweep
-│   ├── asr/           speech to text over a posted recording
-│   ├── voice/         the streaming socket: wake word, VAD, one utterance at a time
+│   ├── asr/           HTTP route over the rqark-voice transcriber
+│   ├── voice/         the streaming socket: session, leases, wire protocol
 │   ├── workspace/     file, shell and archive calls into the sandbox container
 │   └── ping/          health check
 ├── config/            every setting, read from the environment at import
@@ -86,6 +86,8 @@ Everything is mounted under `API_PREFIX`, `/api` by default. FastAPI serves its 
 
 Speech is off by default. `SPEECH_ENABLED=false` unmounts `/api/asr` and `/api/voice` and skips importing the stacks, which is what a small machine serving text only wants.
 
+The engines themselves live in `rqark-voice`: decoding, transcription, Cantonese post-processing, wake word, VAD and synthesis. This service keeps the routes, the socket session and the connection leases. Every `ASR_*` / `VOICE_*` / `TTS_*` setting is read by `rqark_voice.config`, so the same variables work in both.
+
 ### ASR
 
 `POST /api/asr` takes one recording and returns Cantonese text. `GET /api/asr/health` reports whether the engine is loaded.
@@ -104,19 +106,12 @@ WAV is decoded in Python; every other format (webm, ogg, mp4) goes through ffmpe
 
 Cantonese uses `qwen3`: Whisper's `yue` writes spoken Cantonese as Standard Written Chinese, and an `initial_prompt` does not talk it out of that.
 
-**Neither engine is in `uv.lock`**, because regenerating the lock needs registry credentials. A deployment adds its own:
-
-```bash
-uv add faster-whisper   # or mlx-audio
-uv lock
-```
-
-Without one, `/api/asr` answers `503 ASR_UNAVAILABLE` and `loaded` in `/api/asr/health` stays `false`.
+`rqark-voice` depends on `faster-whisper` and, on macOS, `mlx-audio`, so both arrive with it. Without a usable engine, `/api/asr` answers `503 ASR_UNAVAILABLE` and `loaded` in `/api/asr/health` stays `false`.
 
 | Resource | Requirement |
 | --- | --- |
 | Memory | `faster-whisper large-v3` int8 is about 2GB, `qwen3` 0.6B-8bit about 2GB; a container limit of at least 4GB with the app (the production compose sets `mem_limit` to `${MEM_LIMIT:-4g}`) |
-| Concurrency | `ASR_CONCURRENCY` (default 1); beyond that a call queues for `ASR_QUEUE_TIMEOUT` seconds, then gets `429` |
+| Concurrency | `ASR_CONCURRENCY` (default 1); the rest wait in `ASR_QUEUE_DEPTH` queue slots, then get `429` |
 | Timeout | `ASR_TIMEOUT` (default 60s), then `504`. A thread cannot be stopped, which is why concurrency stays low |
 | Upload cap | `ASR_MAX_BYTES` (default 25MB), `ASR_MAX_SECONDS` (default 60s), then `413` |
 | Model cache | `ASR_MODEL_DIR` / `HF_HOME` decide where models land; point both at a mounted path so a rebuild does not download again |
@@ -171,7 +166,7 @@ A blank `text` means sound without words, not a user message.
 
 **The flow.**
 
-1. **Wake word** — built in at `src/apps/voice/models/wednesday.onnx`, an openWakeWord ONNX model. `VOICE_WAKE_MODEL` takes a built-in name (`wednesday,diana`) or a path, comma separated for several; one openWakeWord instance scores every model and shares the feature extractor, so an extra word costs very little. Scoring is per 80ms frame. In `mode: wake`, audio before the wake word only reaches the wake models.
+1. **Wake word** — bundled in `rqark-voice` at `rqark_voice/models/wednesday.onnx`, an openWakeWord ONNX model. `VOICE_WAKE_MODEL` takes a built-in name (`wednesday,diana`) or a path, comma separated for several; one openWakeWord instance scores every model and shares the feature extractor, so an extra word costs very little. Scoring is per 80ms frame. In `mode: wake`, audio before the wake word only reaches the wake models.
 2. A model over `VOICE_WAKE_THRESHOLD` sends `wake` with the `name` that matched; the rest of that chunk goes back into VAD so the start of the command is not lost, and that model does not fire again for `VOICE_WAKE_COOLDOWN` seconds while the others keep scoring.
 3. The `VOICE_PREROLL_MS` (default 400ms) before the wake word and the `VOICE_WAKE_GUARD_MS` (default 400ms) after it are kept but do **not** open an utterance on their own. VAD has to hear a voice first, and when it does the utterance includes both stretches — so 「wednesday 今日天氣」 does not lose its opening. Held too long, even the wake word itself gets transcribed. The guard period covers the tail of the wake word: without it the tail reads as a voice and 「wake word + silence」 becomes an utterance, which transcribes to 「聽唔清楚」.
 4. If nobody speaks within `VOICE_WAKE_WINDOW` (default 10s) the server sends `VOICE_WAKE_TIMEOUT` and goes back to waiting, rather than transcribing silence.
@@ -179,7 +174,7 @@ A blank `text` means sound without words, not a user message.
 6. After `VOICE_VAD_SILENCE_MS` of silence the utterance closes; shorter than `VOICE_VAD_MIN_MS` is dropped as noise, longer than `VOICE_MAX_SECONDS` is split and marked `truncated`.
 7. The utterance goes to `asr.engine.transcribe` — the same path as `/api/asr`: concurrency 1, 60s timeout, OpenCC `s2hk`.
 
-The wake models ship in the image (831KB of `.onnx`), so nothing is downloaded and an empty `.env` does not switch them off.
+The wake models ship inside the `rqark-voice` wheel (831KB of `.onnx`), so nothing is downloaded and an empty `.env` does not switch them off.
 
 openWakeWord 0.4.0's `Model.reset()` clears the prediction buffer but not the preprocessor's `raw_data_buffer`, `melspectrogram_buffer` or `feature_buffer`. Left alone, the first ~1.3 seconds after a fire score against the previous round's features, the next wake fails, and a pooled model carries one connection's audio into the next. `Detector.reset()` and the return to the pool both clear them explicitly.
 
@@ -243,7 +238,6 @@ Connection counts are Redis leases — one key per user, one per slot, `SET NX E
 | `ASR_MAX_BYTES` | `26214400` | Upload cap. |
 | `ASR_MAX_SECONDS` | `60` | Length cap. |
 | `ASR_TIMEOUT` | `60` | Seconds before the request gives up. |
-| `ASR_QUEUE_TIMEOUT` | `30` | Seconds a call may wait for a slot. |
 | `ASR_QUEUE_DEPTH` | `2` | Calls allowed to queue. |
 | `ASR_CONCURRENCY` | `1` | Transcriptions at once. |
 | `ASR_OPENCC` | `true` | Whether the OpenCC step runs. |

@@ -27,10 +27,10 @@ def test_disabling_voice_drops_asr_and_voice_routes(monkeypatch):
 
 def test_disabling_voice_never_imports_the_audio_stages(monkeypatch):
     for name in list(sys.modules):
-        if name.startswith(('openwakeword', 'onnxruntime', 'src.apps.asr', 'src.apps.voice')):
+        if name.startswith(('openwakeword', 'onnxruntime', 'rqark_voice', 'src.apps.asr', 'src.apps.voice')):
             monkeypatch.delitem(sys.modules, name)
     _build(monkeypatch, False)
-    assert not any(name.startswith(('openwakeword', 'src.apps.asr.routes', 'src.apps.voice')) for name in sys.modules)
+    assert not any(name.startswith(('openwakeword', 'rqark_voice', 'src.apps.asr.routes', 'src.apps.voice')) for name in sys.modules)
 
 
 def test_voice_is_off_unless_the_env_turns_it_on(monkeypatch):

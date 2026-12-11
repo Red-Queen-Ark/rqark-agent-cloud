@@ -5,11 +5,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
+from rqark_voice.config import ASR_MAX_BYTES
+from rqark_voice.stt import audio as audio_module
+from rqark_voice.stt import transcriber as engine_module
+from rqark_voice.stt.errors import AudioTooLargeError
 
-from src.apps.asr import audio as audio_module
-from src.apps.asr import engine as engine_module
-from src.apps.asr.errors import AudioTooLargeError
-from src.config import ASR_MAX_BYTES
 from src.middleware.auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,15 @@ async def _read(upload: UploadFile) -> bytes:
 
 @router.get('/health', response_model=HealthModel)
 async def health():
-    return HealthModel(**engine_module.state())
+    state = engine_module.state()
+    return HealthModel(
+        loaded=state['loaded'],
+        engine=state['engine'],
+        configured=state['configured'],
+        model=state['model'],
+        concurrency=state['concurrency'],
+        opencc=state['opencc'],
+    )
 
 
 @router.post('', response_model=TranscriptionModel)
