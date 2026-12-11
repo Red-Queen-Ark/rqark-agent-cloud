@@ -13,6 +13,7 @@ from rqark_app.types.cloud import CloudConfig
 from rqark_sandbox.project import load_project, project_subdir
 from rqark_sandbox.workspace import Entry, FileTooLargeError, Workspace, WorkspaceNotReadyError, is_sensitive, redact
 
+from src.apps.workspace import skills
 from src.config import DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_IMAGE_REF, WORKSPACE_MAX_BYTES, WORKSPACE_START_TIMEOUT
 from src.middleware.auth import AuthError, get_bearer, get_current_user
 
