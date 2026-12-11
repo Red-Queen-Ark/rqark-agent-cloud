@@ -267,7 +267,8 @@ Connection counts are Redis leases — one key per user, one per slot, `SET NX E
 | `VOICE_REDIS` | `true` | Whether the lease counters use Redis. |
 | `VOICE_LEASE_TTL` | `360` | Life of a lease. |
 | `SANDBOX_ENABLED` | `true` | Mounts `/api/workspace` and uses the sandbox. |
-| `SANDBOX_IMAGE` | `ubuntu:24.04` | Image a workspace container is created from. |
+| `SANDBOX_IMAGE` | `ghcr.io/red-queen-ark/rqark-sandbox` | Image a workspace container is created from. |
+| `SANDBOX_IMAGE_DIGEST` | the sandbox release digest | Pins `SANDBOX_IMAGE` by digest; empty means the tag alone. |
 | `WORKSPACE_START_TIMEOUT` | `30` | Seconds a container may take to start. |
 | `WORKSPACE_MAX_BYTES` | `104857600` | Largest file read or written. |
 | `WORKSPACE_SHELL_MAX_BYTES` | `8388608` | stdout and stderr cap for one shell call. |
@@ -284,7 +285,7 @@ Before a change, also run `uv run ruff check --fix` and `uv run ty check --fix`;
 
 `docker-compose.production.yml` is the deployment shape: one container, the docker socket mounted because the workspace containers it starts are siblings rather than children, `mem_limit` 4GB for the ASR models, and `stop_grace_period` 90s so an in-flight turn can finish. It joins the external `rqark-project` network and resolves the data cloud as `server:7302`; the network is created once per host with `docker network create rqark-project`.
 
-The host has to carry two things: `/var/run/docker.sock`, and a local copy of `SANDBOX_IMAGE`. A missing image makes `_create()` raise `ImageNotFound` and every workspace tool fails, so `docker pull ubuntu:24.04` belongs in the deploy step.
+The host has to carry two things: `/var/run/docker.sock`, and a local copy of the sandbox image. A missing image makes `_create()` raise `ImageNotFound` and every workspace tool fails, so pulling `SANDBOX_IMAGE` belongs in the deploy step. The container is created from `SANDBOX_IMAGE` at `SANDBOX_IMAGE_DIGEST`, which is what `rqark_sandbox.config.image_ref` folds together; set the digest to empty to run whatever the tag currently points at.
 
 A `v*` tag builds `docker/Dockerfile` and pushes the image to the GitHub Container Registry as both `X.Y.Z` and `X.Y`.
 

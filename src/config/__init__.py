@@ -1,7 +1,10 @@
 import os
 
+from rqark_sandbox.config import DEFAULT_IMAGE as DEFAULT_IMAGE
+from rqark_sandbox.config import DEFAULT_IMAGE_DIGEST as DEFAULT_IMAGE_DIGEST
 from rqark_sandbox.config import WORKSPACE_MAX_BYTES as WORKSPACE_MAX_BYTES
 from rqark_sandbox.config import WORKSPACE_SHELL_MAX_BYTES as WORKSPACE_SHELL_MAX_BYTES
+from rqark_sandbox.config import image_ref as image_ref
 
 
 def _bool_env(name: str, default: str) -> bool:
@@ -88,5 +91,7 @@ VOICE_LEASE_TTL = _int_env('VOICE_LEASE_TTL', '360')
 
 # Sandbox
 SANDBOX_ENABLED = _bool_env('SANDBOX_ENABLED', 'true')
-SANDBOX_IMAGE = os.getenv('SANDBOX_IMAGE', 'ubuntu:24.04')
+SANDBOX_IMAGE = os.getenv('SANDBOX_IMAGE', DEFAULT_IMAGE)
+SANDBOX_IMAGE_DIGEST = os.getenv('SANDBOX_IMAGE_DIGEST', DEFAULT_IMAGE_DIGEST)
+SANDBOX_IMAGE_REF = image_ref(SANDBOX_IMAGE, SANDBOX_IMAGE_DIGEST)
 WORKSPACE_START_TIMEOUT = _float_env('WORKSPACE_START_TIMEOUT', '30')
