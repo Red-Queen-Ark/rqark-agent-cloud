@@ -13,7 +13,7 @@ from rqark_app.types.cloud import CloudConfig
 from rqark_sandbox.project import load_project, project_subdir
 from rqark_sandbox.workspace import Entry, FileTooLargeError, Workspace, WorkspaceNotReadyError, is_sensitive, redact
 
-from src.config import DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_IMAGE, WORKSPACE_MAX_BYTES, WORKSPACE_START_TIMEOUT
+from src.config import DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_IMAGE_REF, WORKSPACE_MAX_BYTES, WORKSPACE_START_TIMEOUT
 from src.middleware.auth import AuthError, get_bearer, get_current_user
 
 router = APIRouter(prefix='/workspace', tags=['Workspace'])
@@ -60,7 +60,7 @@ async def _workspace(user: dict, token: str, project_id: str | None) -> Workspac
     user_id = str(user.get('id') or '')
     if not user_id:
         raise AuthError(401, 'UNAUTHORIZED', 'Authenticated user has no id.')
-    workspace = Workspace(user_id, image=SANDBOX_IMAGE)
+    workspace = Workspace(user_id, image=SANDBOX_IMAGE_REF)
     if project_id:
         workspace.subdir = project_subdir(await _project(token, project_id))
     return workspace

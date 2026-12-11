@@ -76,14 +76,16 @@ Production 用 `docker-compose.production.yml`（tag `v*` 觸發 `.github/workfl
 Prerequisites：
 
 1. host 有 `/var/run/docker.sock`（已經掛入 `agent-cloud`）。
-2. host 拉到 `SANDBOX_IMAGE`（預設 `ubuntu:24.04`）。拉唔到就 `_create()` 會掟
-   `ImageNotFound`，tools 全滅。想穩陣就 deploy 前 `docker pull ubuntu:24.04`。
-3. `SANDBOX_IMAGE` 兩個 compose file 都有 expose，可以 `SANDBOX_IMAGE=... docker compose up`。
+2. host 拉到 sandbox image（預設 `ghcr.io/red-queen-ark/rqark-sandbox`，由 `rqark-sandbox`
+   0.4.0 定義）。拉唔到就 `_create()` 會掟 `ImageNotFound`，tools 全滅。想穩陣就 deploy 前
+   `docker pull <SANDBOX_IMAGE>@<SANDBOX_IMAGE_DIGEST>`。
+3. `SANDBOX_IMAGE` 同 `SANDBOX_IMAGE_DIGEST` 兩個 compose file 都有 expose，可以
+   `SANDBOX_IMAGE=... SANDBOX_IMAGE_DIGEST=... docker compose up`。容器用嘅係
+   `image_ref()` 砌出嚟嘅 `name@digest`；`SANDBOX_IMAGE_DIGEST` 留空就只用 tag。
 
-現階段 `ubuntu:24.04` = 冇 git / node / uv，所以 `exec` / 讀寫檔 / grep / list_dir 正常，
-clone / `npm i` / `uv sync` 唔得。要全套功能就自己 build 一個有 git / node / uv 嘅
-image，再指 `SANDBOX_IMAGE=rqark-sandbox:latest`，唔使改 code。repo 已經冇 ship
-sandbox Dockerfile。
+image 入面有 uv、Python 3.14、node、bun、git、ripgrep、unzip 同 tini，所以 `exec` /
+clone / `npm i` / `uv sync` 全部行得。要本地 build 就將 `SANDBOX_IMAGE` 指去自己個
+tag，再將 `SANDBOX_IMAGE_DIGEST` 設做空。
 
 ## 沙盒幾時建立
 
@@ -116,9 +118,8 @@ Plan：reaper 掃 `rqark.sandbox=1` label 停 idle 容器（volume 要保留）�
 
 ### Sandbox image
 
-`SANDBOX_IMAGE` 預設 `ubuntu:24.04`。repo 已經冇 ship sandbox Dockerfile，要全套功能
-就自己 build 一個再將 `SANDBOX_IMAGE` 指過去。`ubuntu:24.04` 冇 git / node / uv，clone 會回
-`Clone failed: git command not found in the sandbox image`（exit 127 已 map）。
+`SANDBOX_IMAGE` 預設 `ghcr.io/red-queen-ark/rqark-sandbox`，digest 由 `rqark-sandbox`
+釘死，兩者一齊砌成容器用嘅 `name@digest`，所以換 tag 唔會偷偷換 build。
 
 如果用 apt 就要 `cap_add=['DAC_OVERRIDE','SETUID','SETGID']`（實測：單加
 `DAC_OVERRIDE` 或 `SETUID+SETGID` 都唔夠）。正路係裝喺 image 度，唔好 runtime 裝。
