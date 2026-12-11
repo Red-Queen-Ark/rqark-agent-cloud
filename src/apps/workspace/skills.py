@@ -92,8 +92,7 @@ def install(workspace: Workspace, name: str, data: bytes) -> dict[str, str]:
     if found != name:
         raise SkillInstallError(f'archive holds {found!r}, not {name!r}')
     target = skill_dir(name)
-    workspace.run_shell(f'rm -rf -- {target}')
-    workspace.run_shell(f'mkdir -p -- {target}')
+    entries: list[tuple[str, bytes]] = []
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for member in archive.infolist():
             relative = member.filename
@@ -102,16 +101,12 @@ def install(workspace: Workspace, name: str, data: bytes) -> dict[str, str]:
                     continue
                 relative = relative[len(root) + 1 :]
             relative = relative.rstrip('/')
-            if not relative:
-                continue
-            destination = posixpath.join(target, relative)
-            parent = posixpath.dirname(destination)
-            workspace.run_shell(f'mkdir -p -- {parent}')
-            if member.is_dir():
+            if not relative or member.is_dir():
                 continue
             with archive.open(member) as handle:
-                content = handle.read()
-            workspace.put_file(posixpath.relpath(parent, workspace.workdir), posixpath.basename(destination), io.BytesIO(content), len(content))
+                entries.append((relative, handle.read()))
+    staged = workspace.stage_tree(entries)
+    workspace.commit_tree(staged, target)
     rows = [row for row in skill_rows(workspace) if row['name'] == name]
     if not rows:
         raise SkillInstallError(f'skill {name!r} is not readable after install')
