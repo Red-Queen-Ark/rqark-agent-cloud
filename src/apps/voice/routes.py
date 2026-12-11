@@ -2,12 +2,12 @@ import logging
 
 from fastapi import APIRouter, WebSocket
 from pydantic import BaseModel
+from rqark_voice import vad, wake
+from rqark_voice.config import VOICE_MAX_SECONDS, VOICE_PREROLL_MS, VOICE_VAD_THRESHOLD, VOICE_WAKE_THRESHOLD
+from rqark_voice.stt import transcriber as asr_engine
 
-from src.apps.asr import engine as asr_engine
 from src.apps.voice import registry as registry_module
-from src.apps.voice import vad, wake
 from src.apps.voice.service import voice_websocket
-from src.config import VOICE_MAX_SECONDS, VOICE_PREROLL_MS, VOICE_VAD_THRESHOLD, VOICE_WAKE_THRESHOLD
 
 logger = logging.getLogger(__name__)
 
