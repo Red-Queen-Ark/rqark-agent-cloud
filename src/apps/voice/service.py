@@ -5,15 +5,15 @@ import time
 from uuid import uuid4
 
 from fastapi import WebSocket, WebSocketDisconnect
+from rqark_voice import vad, wake
+from rqark_voice.config import ASR_CONCURRENCY, ASR_SAMPLE_RATE, VOICE_IDLE_TIMEOUT, VOICE_MAX_BYTES, VOICE_MAX_FRAME_BYTES, VOICE_WAKE_GUARD_MS, VOICE_WAKE_WINDOW
+from rqark_voice.errors import AsrBusyError
+from rqark_voice.stt import transcriber as asr_engine
+from rqark_voice.stt.session import PcmStream, duration_ms
 
-from src.apps.asr import engine as asr_engine
-from src.apps.asr.errors import AsrBusyError
 from src.apps.chat.helper import authenticate
-from src.apps.voice import vad, wake
 from src.apps.voice.protocol import error_event, final_event, ready_event, started_event, wake_event
 from src.apps.voice.registry import registry
-from src.apps.voice.session import PcmStream, duration_ms
-from src.config import ASR_CONCURRENCY, ASR_SAMPLE_RATE, VOICE_IDLE_TIMEOUT, VOICE_MAX_BYTES, VOICE_MAX_FRAME_BYTES, VOICE_WAKE_GUARD_MS, VOICE_WAKE_WINDOW
 
 logger = logging.getLogger(__name__)
 

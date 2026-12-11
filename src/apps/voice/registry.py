@@ -2,7 +2,8 @@ import logging
 from collections import defaultdict
 from typing import Any
 
-from src.config import VOICE_LEASE_TTL, VOICE_MAX_CONNECTIONS, VOICE_MAX_PER_USER, VOICE_REDIS
+from rqark_voice.config import VOICE_LEASE_TTL, VOICE_MAX_CONNECTIONS, VOICE_MAX_PER_USER, VOICE_REDIS
+
 from src.utils.redis import get_redis
 
 logger = logging.getLogger(__name__)

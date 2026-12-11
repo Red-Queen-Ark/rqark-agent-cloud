@@ -1,6 +1,6 @@
 from typing import Any
 
-from src.config import ASR_SAMPLE_RATE, VOICE_MAX_BYTES, VOICE_MAX_FRAME_BYTES, VOICE_MAX_SECONDS, VOICE_PREROLL_MS
+from rqark_voice.config import ASR_SAMPLE_RATE, VOICE_MAX_BYTES, VOICE_MAX_FRAME_BYTES, VOICE_MAX_SECONDS, VOICE_PREROLL_MS
 
 
 def ready_event(concurrency: int, wake_word: bool, vad: bool, wake_models: list[str] | None = None, preroll_ms: int = VOICE_PREROLL_MS) -> dict[str, Any]:

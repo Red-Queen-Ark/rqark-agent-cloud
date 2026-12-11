@@ -24,7 +24,7 @@ from src.apps.chat.event import RoomStream, connect_agent_event_to_room, token_r
 from src.apps.chat.recover import turn_from_frames
 from src.apps.chat.room import publish
 from src.apps.chat.scope import room_key
-from src.config import CHAT_IDLE_CHECK, CHAT_IDLE_TIMEOUT, CHAT_RETRY_LIMIT, DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_ENABLED, SANDBOX_IMAGE
+from src.config import CHAT_IDLE_CHECK, CHAT_IDLE_TIMEOUT, CHAT_RETRY_LIMIT, DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_ENABLED, SANDBOX_IMAGE_REF
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +122,7 @@ class ChatHelper:
         self.token = token or ''
         self.user_id = user_id
         self.room = room_key(user_id, session_id)
-        self.workspace: Workspace | None = Workspace(user_id, image=SANDBOX_IMAGE) if SANDBOX_ENABLED else None
+        self.workspace: Workspace | None = Workspace(user_id, image=SANDBOX_IMAGE_REF) if SANDBOX_ENABLED else None
         self._token_generation = 0
         self.client = _build_client(token)
         self.client.on_unauthorized = self._wait_for_fresh_token
