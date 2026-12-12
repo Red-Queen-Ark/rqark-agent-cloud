@@ -530,6 +530,32 @@ async def test_the_session_keeps_the_agent_it_was_talked_to_with(helper_env, mon
     assert FakeApp.last.session_mgr.sessions_map['s1'].agent_id == 'agent-1'
 
 
+async def test_the_session_keeps_the_provider_it_was_talked_to_with(helper_env, monkeypatch):
+    def build(token):
+        client = FakeClient(token)
+        client.session_info['provider_name'] = 'p'
+        return client
+
+    monkeypatch.setattr(helper_module, '_build_client', build)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    await helper.chat('hi', 'p', 'a')
+
+    assert FakeApp.last.session_mgr.sessions_map['s1'].provider_name == 'p'
+
+
+async def test_a_frame_without_a_provider_resumes_on_the_stored_one(helper_env, monkeypatch):
+    def build(token):
+        client = FakeClient(token)
+        client.session_info['provider_name'] = 'p'
+        return client
+
+    monkeypatch.setattr(helper_module, '_build_client', build)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    await helper.chat('hi', '', 'a')
+
+    assert FakeApp.last.provider_mgr.switched == 0
+
+
 async def test_missing_session_is_refused_without_saving(helper_env, monkeypatch):
     seen: list[FakeClient] = []
 

@@ -236,6 +236,7 @@ class ChatHelper:
             updated_at=parse_dt(info['updated_at']),
             title=info.get('title') or '',
             agent_id=info.get('agent_id') or '',
+            provider_name=info.get('provider_name') or '',
             plan_items=[PlanItem(**item) for item in info.get('plan_items') or []],
             history=[message_from_dict(message['data']) for message in messages],
         )
@@ -270,11 +271,15 @@ class ChatHelper:
             logger.error('agent not found session=%s agent=%s', self.session_id, agent_name)
             raise DataCloudError(404, 'AGENT_NOT_FOUND', f'agent not found: {agent_name}')
         providers = [_build_provider(provider_info) for provider_info in await self.client.list_providers()]
+        info = await self._session_info()
+        # A frame without a provider resumes on the one the session was last held
+        # with, which is how a click on a stored session lands on its own model.
+        if not provider_name and info is not None:
+            provider_name = info.get('provider_name') or ''
         provider = next((p for p in providers if p.name == provider_name), None)
         if provider is None:
             logger.error('provider not found session=%s provider=%s', self.session_id, provider_name)
             raise DataCloudError(404, 'PROVIDER_NOT_FOUND', f'provider not found: {provider_name}')
-        info = await self._session_info()
         self._adopt_source(info)
         await self._apply_project(info)
         agent = _build_agent(agent_info)
@@ -289,6 +294,10 @@ class ChatHelper:
             logger.error('chat refused for a missing session session=%s', self.session_id)
             raise DataCloudError(404, 'SESSION_NOT_FOUND', f'session not found: {self.session_id}')
         session = await app.session_mgr.get_or_create(self.session_id)
+        # Pin the resolved provider onto the session so a resume opens on this
+        # model rather than the first one in the picker. The turn's own save
+        # carries it, so no extra write is needed here.
+        session.provider_name = provider.name
         await self._adopt_replay(app, session, replay or [])
         if content.strip() == COMPACT_COMMAND:
             await self._compact(app, session, agent_info.get('id'))
