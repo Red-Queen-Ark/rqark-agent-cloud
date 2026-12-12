@@ -66,6 +66,18 @@ class FakeWorkspace:
         self.files[f'{base}/{name}'] = source.read()
         return None
 
+    def stage_tree(self, entries):
+        self.staged = [('/workspace/.rqark-tmp/tmp', relative, content) for relative, content in entries]
+        return '/workspace/.rqark-tmp/tmp'
+
+    def commit_tree(self, staged, target):
+        for path in [path for path in self.files if path == target or path.startswith(target + '/')]:
+            del self.files[path]
+        for _base, relative, content in getattr(self, 'staged', []):
+            self.files[f'{target}/{relative}'] = content
+        self.staged = []
+        return None
+
     def _skill_dirs(self) -> list[str]:
         dirs = {path.rsplit('/', 1)[0] for path in self.files if path.endswith('/SKILL.md')}
         return sorted(dirs)
