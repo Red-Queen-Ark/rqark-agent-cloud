@@ -68,3 +68,21 @@ async def test_revert_returns_the_echoed_message(monkeypatch):
 
     assert result == {'session_id': 's1', 'message_id': 'm2'}
     assert called == [('s1', 'm2', 't', 'u1')]
+
+
+async def test_active_sessions_require_a_user_id():
+    with pytest.raises(AuthError) as error:
+        await routes_module.list_active_sessions({})
+    assert error.value.status_code == 401
+
+
+async def test_active_sessions_report_the_running_ones(monkeypatch):
+    async def active(user_id):
+        assert user_id == 'u1'
+        return ['s1', 's2']
+
+    monkeypatch.setattr(routes_module, 'active_sessions', active)
+
+    result = await routes_module.list_active_sessions({'id': 'u1'})
+
+    assert result.active == ['s1', 's2']
