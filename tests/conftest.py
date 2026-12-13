@@ -139,6 +139,15 @@ class FakeRedis:
     async def get(self, key):
         return self.store.get(key) if self._alive(key) else None
 
+    async def scan_iter(self, match=None, count=None):
+        import fnmatch
+
+        for key in list(self.store):
+            if not self._alive(key):
+                continue
+            if match is None or fnmatch.fnmatchcase(key, match):
+                yield key
+
     async def eval(self, script, numkeys, *args):
         key, owner = args[0], args[1]
         if 'expire' in script:
@@ -214,4 +223,3 @@ async def _reset_room():
     room_module._sockets.clear()
     room_module._subscribed.clear()
     await asyncio.sleep(0)
-

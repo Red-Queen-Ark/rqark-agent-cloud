@@ -51,14 +51,7 @@ async def _read(upload: UploadFile) -> bytes:
 @router.get('/health', response_model=HealthModel)
 async def health():
     state = engine_module.state()
-    return HealthModel(
-        loaded=state['loaded'],
-        engine=state['engine'],
-        configured=state['configured'],
-        model=state['model'],
-        concurrency=state['concurrency'],
-        opencc=state['opencc'],
-    )
+    return HealthModel(loaded=state['loaded'], engine=state['engine'], configured=state['configured'], model=state['model'], concurrency=state['concurrency'], opencc=state['opencc'])
 
 
 @router.post('', response_model=TranscriptionModel)

@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, WebSocket
 from pydantic import BaseModel
 
+from src.apps.chat.active import active_sessions
 from src.apps.chat.helper import authorize_session, revert_session
 from src.apps.chat.replay import read
 from src.apps.chat.runner import is_busy
@@ -17,9 +18,21 @@ class RevertRequest(BaseModel):
     message_id: str
 
 
+class ActiveSessionsResponse(BaseModel):
+    active: list[str]
+
+
 @router.websocket('/ws/{session_id}')
 async def websocket_endpoint_session(websocket: WebSocket, session_id: str):
     await chat_websocket(websocket, session_id)
+
+
+@router.get('/sessions/active', response_model=ActiveSessionsResponse)
+async def list_active_sessions(user: Annotated[dict, Depends(get_current_user)]):
+    user_id = str(user.get('id') or '')
+    if not user_id:
+        raise AuthError(401, 'UNAUTHORIZED', 'Authenticated user has no id.')
+    return ActiveSessionsResponse(active=await active_sessions(user_id))
 
 
 @router.get('/{session_id}/replay')
