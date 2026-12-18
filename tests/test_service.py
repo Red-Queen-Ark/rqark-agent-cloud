@@ -72,7 +72,7 @@ def make_env(monkeypatch, allowed=True):
     runner = StubRunner()
     retired = []
 
-    async def authorize(token, session_id, claim=False):
+    async def authorize(token, session_id):
         return allowed
 
     monkeypatch.setattr(service_module, 'authenticate', ok_user)

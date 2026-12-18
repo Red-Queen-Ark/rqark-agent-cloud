@@ -8,7 +8,7 @@ def request(message_id='m1'):
     return routes_module.RevertRequest(message_id=message_id)
 
 
-async def allow(token, session_id, claim=False):
+async def allow(token, session_id):
     return True
 
 
@@ -23,7 +23,7 @@ async def test_revert_requires_a_user_id():
 
 
 async def test_revert_forbids_a_foreign_session(monkeypatch):
-    async def deny(token, session_id, claim=False):
+    async def deny(token, session_id):
         return False
 
     monkeypatch.setattr(routes_module, 'authorize_session', deny)

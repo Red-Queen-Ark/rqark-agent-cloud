@@ -82,22 +82,11 @@ async def _owns_session(client: RQArkDataCloudClient, session_id: str) -> bool:
         return False
 
 
-async def authorize_session(token: str | None, session_id: str, claim: bool = False) -> bool:
+async def authorize_session(token: str | None, session_id: str) -> bool:
     if token is None:
         return False
     client = _build_client(token)
     try:
-        if await _owns_session(client, session_id):
-            return True
-        if not claim:
-            return False
-        try:
-            await client.create_session({'uuid': session_id}, source=SOURCE)
-            return True
-        except DataCloudError as error:
-            if error.status_code != 409:
-                logger.warning('session claim failed session=%s status=%s', session_id, error.status_code)
-                return False
         return await _owns_session(client, session_id)
     finally:
         await client.aclose()
