@@ -1144,3 +1144,16 @@ async def test_a_replayed_turn_is_added_after_the_one_the_user_finished(helper_e
     assert [message.id for message in session.history][:2] == ['u-other', 'a-other']
     assert session.history[2].content == 'hi'
     assert session.history[3].content == 'partial'
+
+
+async def test_a_session_the_caller_owns_is_authorized(helper_env):
+    assert await helper_module.authorize_session('t', 's1') is True
+
+
+async def test_a_missing_session_is_not_claimed_on_connect(helper_env, monkeypatch):
+    missing = FakeClient('t')
+    missing.get_session_error = DataCloudError(404, 'NOT_FOUND', 'Session not found.')
+    monkeypatch.setattr(helper_module, '_build_client', lambda token: missing)
+
+    assert await helper_module.authorize_session('t', 's-missing') is False
+    assert 'create_session' not in missing.calls

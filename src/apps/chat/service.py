@@ -26,7 +26,7 @@ async def chat_websocket(websocket: WebSocket, session_id: str):
         logger.warning('websocket auth missing user id session=%s', session_id)
         await websocket.close(code=4401)
         return
-    if not await authorize_session(token, session_id, claim=True):
+    if not await authorize_session(token, session_id):
         logger.warning('websocket session forbidden session=%s user=%s', session_id, user_id)
         await websocket.close(code=4403)
         return

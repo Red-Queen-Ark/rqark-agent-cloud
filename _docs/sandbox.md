@@ -51,8 +51,8 @@
 
 ### Session 綁 owner
 
-數據層由 data-cloud 按 token 隔離（`authorize_session()` 喺 `helper.py`，websocket 用
-`claim=True`、HTTP replay 唔 claim）。傳輸層（Redis channel / replay / lock / runner）
+數據層由 data-cloud 按 token 隔離（`authorize_session()` 喺 `helper.py`，websocket 同
+HTTP replay 一樣，只認 data-cloud 已經存在嘅 session，唔存在就 403，唔會代開）。傳輸層（Redis channel / replay / lock / runner）
 就以 `room_key(user_id, session_id)` = `f'{user_id}:{session_id}'` 做 namespace，
 收喺 `src/apps/chat/scope.py`。
 
