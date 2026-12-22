@@ -3,6 +3,9 @@
 ## Contributing
 > Issue、commit、PR、release、版本號一律跟 `CONTRIBUTING.md`。
 
+## Architecture
+系統架構 一律參考 [ARCHITECTURE.md](ARCHITECTURE.md)
+
 # Rules
 - 禁寫註解
 - 禁止 squash merge 同 `git revert`；PR 一律用 merge commit，改錯用新 commit
