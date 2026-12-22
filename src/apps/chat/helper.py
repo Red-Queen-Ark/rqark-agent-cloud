@@ -439,6 +439,7 @@ class RefreshingStorage(CloudStorage):
             generation = self._helper.token_generation
             try:
                 await super().save(session)
+                self._helper.persisted = True
                 return
             except DataCloudError as error:
                 if error.status_code == 401:

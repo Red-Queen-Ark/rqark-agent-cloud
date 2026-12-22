@@ -1157,3 +1157,18 @@ async def test_a_missing_session_is_not_claimed_on_connect(helper_env, monkeypat
 
     assert await helper_module.authorize_session('t', 's-missing') is False
     assert 'create_session' not in missing.calls
+
+
+async def test_a_turn_saved_before_a_failure_is_persisted(helper_env):
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+
+    async def behavior(app):
+        await helper.storage().save(Session(uuid='s1'))
+        raise RuntimeError('incomplete turn')
+
+    FakeApp.behavior = behavior
+
+    with pytest.raises(RuntimeError):
+        await helper.chat('hi', 'p', 'a')
+
+    assert helper.persisted is True
