@@ -19,12 +19,13 @@ from rqark_core.types.tool import PlanItem
 from rqark_sandbox import swap_agent
 from rqark_sandbox.project import load_project, project_subdir
 from rqark_sandbox.workspace import Workspace
+from rqark_sandbox.worktree import WorktreeError, ensure_worktree, remove_worktree
 
 from src.apps.chat.event import RoomStream, connect_agent_event_to_room, token_required_event
 from src.apps.chat.recover import turn_from_frames
 from src.apps.chat.room import publish
 from src.apps.chat.scope import room_key
-from src.config import CHAT_IDLE_CHECK, CHAT_IDLE_TIMEOUT, CHAT_RETRY_LIMIT, DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_ENABLED, SANDBOX_IMAGE_REF
+from src.config import CHAT_IDLE_CHECK, CHAT_IDLE_TIMEOUT, CHAT_RETRY_LIMIT, DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_ENABLED, SANDBOX_IMAGE_REF, WORKTREE_SESSIONS
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,8 @@ class ChatHelper:
         self._writes: set[asyncio.Task] = set()
         self.persisted = False
         self.source = SOURCE
+        self._worktree_repo: str = ''
+        self._worktree_opened = False
 
     @property
     def token_generation(self) -> int:
@@ -251,6 +254,42 @@ class ChatHelper:
         project = await load_project(self.client, (info or {}).get('project_id'), session_id=self.session_id)
         self.workspace.subdir = project_subdir(project)
 
+    async def _open_worktree(self) -> None:
+        """Gives the session its own checkout of the project it works in.
+
+        A session keeps one worktree for its whole life, named after the session
+        and pointing at the same branch on every turn, so a resumed session finds
+        the edits its earlier turns left behind. A project that is not a git
+        repository, or a check that fails, leaves the session at the project
+        directory as before.
+        """
+        if not WORKTREE_SESSIONS or self.workspace is None:
+            return
+        repo = self.workspace.subdir
+        if not repo:
+            return
+        if self._worktree_opened and self._worktree_repo != repo:
+            await self._close_worktree()
+        try:
+            subdir = await ensure_worktree(self.workspace, repo, self.session_id)
+        except WorktreeError as error:
+            logger.warning('cannot open the worktree, staying in the project session=%s error=%s', self.session_id, error)
+            return
+        if subdir is None:
+            return
+        self._worktree_repo = repo
+        self._worktree_opened = True
+        self.workspace.subdir = subdir
+
+    async def _close_worktree(self) -> None:
+        if not self._worktree_opened or self.workspace is None:
+            return
+        self._worktree_opened = False
+        try:
+            await remove_worktree(self.workspace, self._worktree_repo, self.session_id)
+        except Exception as error:
+            logger.warning('cannot remove the session worktree, its files are kept session=%s error=%s', self.session_id, error)
+
     async def chat(self, content: str, provider_name: str, agent_name: str, images: list[str] | None = None, replay: list[dict] | None = None) -> Session:
         self.persisted = False
         images = list(images) if images else []
@@ -271,6 +310,7 @@ class ChatHelper:
             raise DataCloudError(404, 'PROVIDER_NOT_FOUND', f'provider not found: {provider_name}')
         self._adopt_source(info)
         await self._apply_project(info)
+        await self._open_worktree()
         agent = _build_agent(agent_info)
         if self.workspace is not None:
             await self.workspace.ensure()
@@ -374,6 +414,7 @@ class ChatHelper:
         turn's memory. Waiting for those tasks is the point of this method.
         """
         await self.drain_writes(WRITE_DRAIN_TIMEOUT)
+        await self._close_worktree()
         await self.client.aclose()
 
     def record_turn(self, app: AgentApp, session: Session, extras: dict[str, object] | None) -> None:

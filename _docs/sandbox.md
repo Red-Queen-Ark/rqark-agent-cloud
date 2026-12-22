@@ -49,6 +49,18 @@
 - project 已刪（`404`）就當冇 project，喺 `/workspace` 繼續，唔會令成個 turn 失敗。
 - `/api/workspace/*` 收 `project_id` query；冇帶就係整個 volume，同以前一樣。
 
+### Session worktree（`WORKTREE_SESSIONS`）
+
+開咗就每個有 project 嘅 chat session 有自己嘅 git worktree：
+
+- 位置 `/workspace/.rqark/worktrees/<session_id>`，branch `rqark/<session_id>`，
+  同一個 session 每 turn 都係同一個 branch，resume 執得返上次嘅改動。
+- `ChatHelper.chat()` 喺 `_apply_project` 之後開，prompt 同 tool 因此都指住 worktree。
+- project 唔係 git repo、或者開唔到（`WorktreeError`）就照舊留喺 project 目錄。
+- `ChatHelper.close()`（runner retire）會移除 worktree，dirty 嘅照舊留低。
+- `/api/workspace/*` 睇嘅仍然係 project 目錄，唔係 worktree。
+- 預設 `false`，即係未開之前行為不變。
+
 ### Session 綁 owner
 
 數據層由 data-cloud 按 token 隔離（`authorize_session()` 喺 `helper.py`，websocket 同

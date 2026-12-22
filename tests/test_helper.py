@@ -1172,3 +1172,131 @@ async def test_a_turn_saved_before_a_failure_is_persisted(helper_env):
         await helper.chat('hi', 'p', 'a')
 
     assert helper.persisted is True
+
+
+async def test_a_chat_session_in_a_project_gets_its_own_worktree(helper_env, monkeypatch):
+    FakeClient.projects = {'p1': {'id': 'p1', 'project_name': 'acme', 'project_path': 'acme/api'}}
+    monkeypatch.setattr(helper_module, 'WORKTREE_SESSIONS', True)
+    opened: list[tuple[str, str]] = []
+
+    async def fake_ensure(workspace, repo, name):
+        opened.append((repo, name))
+        return f'.rqark/worktrees/{name}'
+
+    async def fake_remove(workspace, repo, name):
+        raise AssertionError('a live session keeps its worktree')
+
+    monkeypatch.setattr(helper_module, 'ensure_worktree', fake_ensure)
+    monkeypatch.setattr(helper_module, 'remove_worktree', fake_remove)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    helper.client.session_info['project_id'] = 'p1'
+
+    await helper.chat('hi', 'p', 'a')
+
+    assert opened == [('acme/api', 's1')]
+    assert helper.workspace is not None
+    assert helper.workspace.subdir == '.rqark/worktrees/s1'
+    assert helper.workspace.workdir == '/workspace/.rqark/worktrees/s1'
+
+
+async def test_a_chat_session_without_a_project_gets_no_worktree(helper_env, monkeypatch):
+    monkeypatch.setattr(helper_module, 'WORKTREE_SESSIONS', True)
+
+    async def never(workspace, repo, name):
+        raise AssertionError('no worktree should be opened')
+
+    monkeypatch.setattr(helper_module, 'ensure_worktree', never)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+
+    await helper.chat('hi', 'p', 'a')
+
+    assert helper.workspace is not None
+    assert helper.workspace.subdir == ''
+
+
+async def test_a_project_that_is_not_a_repository_stays_in_the_project(helper_env, monkeypatch):
+    FakeClient.projects = {'p1': {'id': 'p1', 'project_name': 'acme', 'project_path': 'acme/api'}}
+    monkeypatch.setattr(helper_module, 'WORKTREE_SESSIONS', True)
+
+    async def no_repo(workspace, repo, name):
+        return None
+
+    monkeypatch.setattr(helper_module, 'ensure_worktree', no_repo)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    helper.client.session_info['project_id'] = 'p1'
+
+    await helper.chat('hi', 'p', 'a')
+
+    assert helper.workspace is not None
+    assert helper.workspace.subdir == 'acme/api'
+
+
+async def test_a_worktree_that_cannot_be_opened_stays_in_the_project(helper_env, monkeypatch):
+    from rqark_sandbox.worktree import WorktreeError
+
+    FakeClient.projects = {'p1': {'id': 'p1', 'project_name': 'acme', 'project_path': 'acme/api'}}
+    monkeypatch.setattr(helper_module, 'WORKTREE_SESSIONS', True)
+
+    async def broken(workspace, repo, name):
+        raise WorktreeError('not a git repository')
+
+    monkeypatch.setattr(helper_module, 'ensure_worktree', broken)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    helper.client.session_info['project_id'] = 'p1'
+
+    await helper.chat('hi', 'p', 'a')
+
+    assert helper.workspace is not None
+    assert helper.workspace.subdir == 'acme/api'
+
+
+async def test_turning_worktree_sessions_off_keeps_the_project_directory(helper_env, monkeypatch):
+    FakeClient.projects = {'p1': {'id': 'p1', 'project_name': 'acme', 'project_path': 'acme/api'}}
+    monkeypatch.setattr(helper_module, 'WORKTREE_SESSIONS', False)
+
+    async def never(workspace, repo, name):
+        raise AssertionError('worktrees are off')
+
+    monkeypatch.setattr(helper_module, 'ensure_worktree', never)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    helper.client.session_info['project_id'] = 'p1'
+
+    await helper.chat('hi', 'p', 'a')
+
+    assert helper.workspace is not None
+    assert helper.workspace.subdir == 'acme/api'
+
+
+async def test_closing_a_helper_removes_its_worktree(helper_env, monkeypatch):
+    FakeClient.projects = {'p1': {'id': 'p1', 'project_name': 'acme', 'project_path': 'acme/api'}}
+    monkeypatch.setattr(helper_module, 'WORKTREE_SESSIONS', True)
+    removed: list[tuple[str, str]] = []
+
+    async def fake_ensure(workspace, repo, name):
+        return f'.rqark/worktrees/{name}'
+
+    async def fake_remove(workspace, repo, name):
+        removed.append((repo, name))
+
+    monkeypatch.setattr(helper_module, 'ensure_worktree', fake_ensure)
+    monkeypatch.setattr(helper_module, 'remove_worktree', fake_remove)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    helper.client.session_info['project_id'] = 'p1'
+    await helper.chat('hi', 'p', 'a')
+
+    await helper.close()
+
+    assert removed == [('acme/api', 's1')]
+
+
+async def test_closing_a_helper_with_no_worktree_removes_nothing(helper_env, monkeypatch):
+    monkeypatch.setattr(helper_module, 'WORKTREE_SESSIONS', True)
+
+    async def never(workspace, repo, name):
+        raise AssertionError('nothing to remove')
+
+    monkeypatch.setattr(helper_module, 'remove_worktree', never)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    await helper.chat('hi', 'p', 'a')
+
+    await helper.close()
