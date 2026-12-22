@@ -216,30 +216,13 @@ Exposed HTTP/WebSocket API surface (all under `API_PREFIX`, default `/api`):
   - `pyright` and `mypy` for type safety confirmation.
 - **Coding rules**: No code comments/annotations in this repository. Commits/PRs/releases follow `CONTRIBUTING.md`; no CI test workflow, run checks locally.
 
-## 9. Future Considerations / Roadmap
-
-From repository documents (`README.md`, `_docs/`):
-
-- Rate limiting for workspace and auth requests (should be added at gateway or Redis).
-- ETag / `If-Match` support for workspace writes.
-- Resumable uploads and range downloads.
-- Zip streaming error handling; streaming truncates after headers (known limitation).
-- Sandbox container reaper to stop idle containers (volumes retained).
-- Environment egress proxy with allowlist for sandbox containers.
-- Narrow Docker socket access using a socket proxy.
-- Credential helper proxy for git clone tokens instead of writing tokens into `.git/config`.
-- In-process `_locks` dictionary in `rqark-sandbox` `workspace.py` cleanup to avoid long-term leaks.
-- Worker-count caution: `_runners`/`_locks` are per-process; the entrypoint runs 2 workers.
-- Opus audio support for the voice socket; the socket expects PCM s16le at 32KB/s.
-- Any other roadmap: TBD.
-
-## 10. Project Identification
+## 9. Project Identification
 
 - **Project Name**: rqark-agent-cloud (Red Queen Ark Agent Cloud)
 - **Primary Contact/Team**: RedQueenArk
 - **License**: MIT
 
-## 11. Glossary / Acronyms
+## 10. Glossary / Acronyms
 
 - **RQArk**: Red Queen Ark, the umbrella ecosystem for this project.
 - **rqark-core**: Stateless agent engine library.
