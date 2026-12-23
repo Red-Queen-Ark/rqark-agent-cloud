@@ -64,7 +64,7 @@ async def wait_until(predicate, timeout=1.0):
     await asyncio.wait_for(poll(), timeout)
 
 
-async def never_stop(session_id, on_stop):
+async def never_control(session_id, on_stop, on_token):
     await asyncio.Event().wait()
 
 
@@ -100,7 +100,7 @@ async def env(monkeypatch):
     monkeypatch.setattr(runner_module, 'clear', fake_clear)
     monkeypatch.setattr(runner_module, 'read', fake_read)
     monkeypatch.setattr(runner_module, 'ChatHelper', FakeHelper)
-    monkeypatch.setattr(runner_module, 'listen_stop', never_stop)
+    monkeypatch.setattr(runner_module, 'listen_control', never_control)
     monkeypatch.setattr(runner_module, 'publish', fake_publish)
     monkeypatch.setattr(runner_module, 'broadcast_stop', fake_broadcast)
     monkeypatch.setattr(runner_module, 'has_clients', lambda session_id: state.clients)
@@ -349,7 +349,7 @@ async def test_replay_is_cleared_at_turn_start(monkeypatch, room_env):
         return None
 
     monkeypatch.setattr(runner_module, 'ChatHelper', FakeHelper)
-    monkeypatch.setattr(runner_module, 'listen_stop', never_stop)
+    monkeypatch.setattr(runner_module, 'listen_control', never_control)
     monkeypatch.setattr(runner_module, 'publish', noop_publish)
     monkeypatch.setattr(runner_module, 'broadcast_stop', noop_broadcast)
     monkeypatch.setattr(runner_module, 'has_clients', lambda session_id: False)
@@ -380,7 +380,7 @@ async def test_replay_is_cleared_after_persisted_chat(monkeypatch, room_env):
         return None
 
     monkeypatch.setattr(runner_module, 'ChatHelper', FakeHelper)
-    monkeypatch.setattr(runner_module, 'listen_stop', never_stop)
+    monkeypatch.setattr(runner_module, 'listen_control', never_control)
     monkeypatch.setattr(runner_module, 'publish', noop_publish)
     monkeypatch.setattr(runner_module, 'has_clients', lambda session_id: True)
     monkeypatch.setattr(lock_module, 'get_redis', no_redis)
@@ -409,7 +409,7 @@ async def test_replay_is_kept_when_chat_not_persisted(monkeypatch, room_env):
         return None
 
     monkeypatch.setattr(runner_module, 'ChatHelper', FakeHelper)
-    monkeypatch.setattr(runner_module, 'listen_stop', never_stop)
+    monkeypatch.setattr(runner_module, 'listen_control', never_control)
     monkeypatch.setattr(runner_module, 'publish', noop_publish)
     monkeypatch.setattr(runner_module, 'has_clients', lambda session_id: True)
     monkeypatch.setattr(lock_module, 'get_redis', no_redis)
@@ -492,3 +492,11 @@ async def test_shutdown_stops_every_running_session(env):
     assert first.busy() is False
     assert second.busy() is False
     assert error_messages(env).count('chat stopped') == 2
+
+
+async def test_a_token_from_the_control_channel_reaches_the_running_helper(env):
+    runner = await acquire('s21', 'old')
+
+    await runner._adopt_token('fresh')
+
+    assert FakeHelper.instances[0].token == 'fresh'

@@ -7,7 +7,7 @@ from src.apps.chat.event import error_event
 from src.apps.chat.helper import ChatHelper
 from src.apps.chat.lock import ChatLock
 from src.apps.chat.replay import clear, read
-from src.apps.chat.room import broadcast_stop, has_clients, listen_stop, publish
+from src.apps.chat.room import broadcast_stop, has_clients, listen_control, publish
 from src.apps.chat.scope import room_key
 from src.config import CHAT_SHUTDOWN_TIMEOUT
 
@@ -47,7 +47,7 @@ class SessionRunner:
         self._commands: asyncio.Queue[Command] = asyncio.Queue()
         self._chat: asyncio.Task[None] | None = None
         self._worker = asyncio.create_task(self._run())
-        self._control = asyncio.create_task(listen_stop(self.room, self._cancel))
+        self._control = asyncio.create_task(listen_control(self.room, self._cancel, self._adopt_token))
         logger.info('runner created room=%s', self.room)
 
     def submit(self, command: ChatCommand) -> None:
@@ -60,6 +60,10 @@ class SessionRunner:
         self._commands.put_nowait(RetireCommand())
 
     async def update_token(self, token: str | None) -> None:
+        await self._helper.update_token(token)
+
+    async def _adopt_token(self, token: str) -> None:
+        logger.info('runner adopts a fresh token room=%s', self.room)
         await self._helper.update_token(token)
 
     def _busy(self) -> bool:
