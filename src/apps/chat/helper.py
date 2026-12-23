@@ -26,6 +26,7 @@ from src.apps.chat.recover import turn_from_frames
 from src.apps.chat.room import publish
 from src.apps.chat.scope import room_key
 from src.config import CHAT_IDLE_CHECK, CHAT_IDLE_TIMEOUT, CHAT_RETRY_LIMIT, DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_ENABLED, SANDBOX_IMAGE_REF, WORKTREE_SESSIONS
+from src.utils.redis import get_redis
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,7 @@ SAVE_ATTEMPTS = 4
 SAVE_BACKOFF = 0.5
 SAVE_BACKOFF_MAX = 4.0
 WRITE_DRAIN_TIMEOUT = 20.0
+WORKTREE_KEY_TTL = 86400
 _TRANSIENT_STATUS = frozenset({502, 503, 504})
 _TRANSIENT_CODE = 'REQUEST_FAILED'
 
@@ -280,11 +282,37 @@ class ChatHelper:
         self._worktree_repo = repo
         self._worktree_opened = True
         self.workspace.subdir = subdir
+        await self._mark_worktree()
+
+    async def _mark_worktree(self) -> None:
+        """Tells the reaper this session's worktree is in use.
+
+        The key outlives the turn and is refreshed on every turn, so a session
+        that has not been touched for a day can be reaped like any other; its
+        branch survives and the next turn checks it out again.
+        """
+        redis = await get_redis()
+        if redis is None:
+            return
+        try:
+            await redis.set(f'chat:worktree:{self.room}', '1', ex=WORKTREE_KEY_TTL)
+        except Exception as error:
+            logger.warning('cannot mark the worktree session=%s error=%s', self.session_id, error)
+
+    async def _unmark_worktree(self) -> None:
+        redis = await get_redis()
+        if redis is None:
+            return
+        try:
+            await redis.delete(f'chat:worktree:{self.room}')
+        except Exception as error:
+            logger.warning('cannot unmark the worktree session=%s error=%s', self.session_id, error)
 
     async def _close_worktree(self) -> None:
         if not self._worktree_opened or self.workspace is None:
             return
         self._worktree_opened = False
+        await self._unmark_worktree()
         try:
             await remove_worktree(self.workspace, self._worktree_repo, self.session_id)
         except Exception as error:
