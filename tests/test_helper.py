@@ -201,6 +201,15 @@ def helper_env(monkeypatch):
 
     monkeypatch.setattr(helper_module.Workspace, 'ensure', noop_ensure)
 
+    async def no_worktree(workspace, repo, name):
+        return None
+
+    async def no_worktree_removal(workspace, repo, name):
+        return None
+
+    monkeypatch.setattr(helper_module, 'ensure_worktree', no_worktree)
+    monkeypatch.setattr(helper_module, 'remove_worktree', no_worktree_removal)
+
     async def fake_connect(app, room):
         return app.stream
 

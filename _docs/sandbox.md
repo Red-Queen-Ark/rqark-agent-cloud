@@ -59,7 +59,7 @@
 - project 唔係 git repo、或者開唔到（`WorktreeError`）就照舊留喺 project 目錄。
 - `ChatHelper.close()`（runner retire）會移除 worktree，dirty 嘅照舊留低。
 - `/api/workspace/*` 睇嘅仍然係 project 目錄，唔係 worktree。
-- 預設 `false`，即係未開之前行為不變。
+- 預設 `true`；設 `WORKTREE_SESSIONS=false` 就退返去 project 目錄。
 
 ### Session 綁 owner
 
