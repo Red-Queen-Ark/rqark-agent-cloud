@@ -58,6 +58,8 @@
 - `ChatHelper.chat()` 喺 `_apply_project` 之後開，prompt 同 tool 因此都指住 worktree。
 - project 唔係 git repo、或者開唔到（`WorktreeError`）就照舊留喺 project 目錄。
 - `ChatHelper.close()`（runner retire）會移除 worktree，dirty 嘅照舊留低。
+- 每 turn 開 worktree 之後會設 `chat:worktree:<user>:<session>`（TTL 一日），`close()` 會刪；
+  rqark-task 個 reaper 見 key 到就跳過嗰個 session 嘅 worktree。
 - `/api/workspace/*` 睇嘅仍然係 project 目錄，唔係 worktree。
 - 預設 `true`；設 `WORKTREE_SESSIONS=false` 就退返去 project 目錄。
 

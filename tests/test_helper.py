@@ -210,6 +210,11 @@ def helper_env(monkeypatch):
     monkeypatch.setattr(helper_module, 'ensure_worktree', no_worktree)
     monkeypatch.setattr(helper_module, 'remove_worktree', no_worktree_removal)
 
+    async def no_redis():
+        return None
+
+    monkeypatch.setattr(helper_module, 'get_redis', no_redis)
+
     async def fake_connect(app, room):
         return app.stream
 
@@ -1309,3 +1314,37 @@ async def test_closing_a_helper_with_no_worktree_removes_nothing(helper_env, mon
     await helper.chat('hi', 'p', 'a')
 
     await helper.close()
+
+
+async def test_an_opened_session_worktree_is_marked_live(helper_env, monkeypatch):
+    FakeClient.projects = {'p1': {'id': 'p1', 'project_name': 'acme', 'project_path': 'acme/api'}}
+    monkeypatch.setattr(helper_module, 'WORKTREE_SESSIONS', True)
+    marked: list[tuple[str, str, int]] = []
+
+    class FakeRedis:
+        async def set(self, key, value, ex=None):
+            marked.append((key, value, ex))
+
+        async def delete(self, key):
+            marked.append((key, 'deleted', 0))
+
+    async def fake_redis():
+        return FakeRedis()
+
+    async def fake_ensure(workspace, repo, name):
+        return f'.rqark/worktrees/{name}'
+
+    async def fake_remove(workspace, repo, name):
+        return None
+
+    monkeypatch.setattr(helper_module, 'get_redis', fake_redis)
+    monkeypatch.setattr(helper_module, 'ensure_worktree', fake_ensure)
+    monkeypatch.setattr(helper_module, 'remove_worktree', fake_remove)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+    helper.client.session_info['project_id'] = 'p1'
+
+    await helper.chat('hi', 'p', 'a')
+    assert marked == [('chat:worktree:u1:s1', '1', helper_module.WORKTREE_KEY_TTL)]
+
+    await helper.close()
+    assert marked[-1] == ('chat:worktree:u1:s1', 'deleted', 0)
