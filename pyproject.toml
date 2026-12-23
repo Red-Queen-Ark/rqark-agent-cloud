@@ -8,7 +8,7 @@ dependencies = [
     "uvicorn>=0.49.0",
     "fastapi>=0.141.1",
     "rqark-app==0.16.2",
-    "rqark-sandbox==0.4.7",
+    "rqark-sandbox==0.4.9",
     "rqark-voice==0.1.0",
     "rqark-core==0.5.10",
     "websockets>=17.1",
