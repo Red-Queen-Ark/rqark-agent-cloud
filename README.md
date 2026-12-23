@@ -264,6 +264,7 @@ Connection counts are Redis leases — one key per user, one per slot, `SET NX E
 | `SANDBOX_IMAGE` | `ghcr.io/red-queen-ark/rqark-sandbox` | Image a workspace container is created from. |
 | `SANDBOX_IMAGE_DIGEST` | the sandbox release digest | Pins `SANDBOX_IMAGE` by digest; empty means the tag alone. |
 | `WORKSPACE_START_TIMEOUT` | `30` | Seconds a container may take to start. |
+| `WORKTREE_SESSIONS` | `true` | Give each project chat session its own git worktree. |
 | `WORKSPACE_MAX_BYTES` | `104857600` | Largest file read or written. |
 | `WORKSPACE_SHELL_MAX_BYTES` | `8388608` | stdout and stderr cap for one shell call. |
 
