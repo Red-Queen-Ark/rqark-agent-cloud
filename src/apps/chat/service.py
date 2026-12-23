@@ -6,7 +6,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from src.apps.chat.event import error_event
 from src.apps.chat.helper import authenticate, authorize_session
 from src.apps.chat.images import normalize
-from src.apps.chat.room import has_clients, join, leave
+from src.apps.chat.room import broadcast_token, has_clients, join, leave
 from src.apps.chat.runner import ChatCommand, acquire_runner, request_retire
 from src.apps.chat.scope import room_key
 
@@ -45,7 +45,9 @@ async def chat_websocket(websocket: WebSocket, session_id: str):
                     runner.stop()
                 elif info.get('kind') == 'token':
                     logger.info('websocket token refreshed session=%s', session_id)
-                    await runner.update_token(info.get('token'))
+                    token = info.get('token')
+                    await runner.update_token(token)
+                    await broadcast_token(room, token or '')
                 else:
                     images = normalize(info.get('images'))
                     logger.info('websocket chat submitted session=%s provider=%s agent=%s images=%d', session_id, info.get('provider'), info.get('agent'), len(images))

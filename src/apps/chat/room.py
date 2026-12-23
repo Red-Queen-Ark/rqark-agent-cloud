@@ -145,7 +145,39 @@ async def broadcast_stop(room: str) -> None:
         logger.warning('broadcast stop failed room=%s error=%s', room, error)
 
 
-async def listen_stop(room: str, on_stop: Callable[[], Awaitable[None]]) -> None:
+async def broadcast_token(room: str, token: str) -> bool:
+    """Hands a fresh token to whichever worker holds the runner for this room.
+
+    The socket that received it may be served by a different process than the
+    one running the turn, so the token travels over the same control channel a
+    stop takes rather than only reaching the local runner. False means nothing
+    was published and the caller has to hand it over itself.
+    """
+    redis = await get_redis()
+    if redis is None:
+        return False
+    try:
+        await redis.publish(_control_channel(room), json.dumps({'kind': 'token', 'token': token}))
+    except Exception as error:
+        logger.warning('broadcast token failed room=%s error=%s', room, error)
+        return False
+    return True
+
+
+def _control_event(raw: str) -> tuple[str, str]:
+    if raw == 'stop':
+        return 'stop', ''
+    try:
+        event = json.loads(raw)
+    except ValueError:
+        return '', ''
+    if not isinstance(event, dict) or event.get('kind') != 'token':
+        return '', ''
+    token = event.get('token')
+    return ('token', token) if isinstance(token, str) and token else ('', '')
+
+
+async def listen_control(room: str, on_stop: Callable[[], Awaitable[None]], on_token: Callable[[str], Awaitable[None]]) -> None:
     channel = _control_channel(room)
     delay = _RETRY_INITIAL
     while True:
@@ -157,12 +189,17 @@ async def listen_stop(room: str, on_stop: Callable[[], Awaitable[None]]) -> None
         delay = _RETRY_INITIAL
         try:
             async for message in pubsub.listen():
-                if message['type'] == 'message':
+                if message['type'] != 'message':
+                    continue
+                kind, token = _control_event(message['data'])
+                if kind == 'stop':
                     await on_stop()
+                elif kind == 'token':
+                    await on_token(token)
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            logger.warning('listen stop lost room=%s error=%s', room, error)
+            logger.warning('listen control lost room=%s error=%s', room, error)
         finally:
             with contextlib.suppress(Exception):
                 await pubsub.aclose()

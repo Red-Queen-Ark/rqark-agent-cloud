@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 
 import pytest
@@ -197,3 +198,53 @@ async def test_leave_cancels_listener_when_last_socket_leaves(room_env):
     assert 's7' not in room._listeners
     assert room.is_listening('s7') is False
     assert not room.has_clients('s7')
+
+
+async def test_control_channel_hands_a_token_to_the_listener(room_env):
+    tokens: list[str] = []
+
+    async def on_stop():
+        return None
+
+    async def on_token(token):
+        tokens.append(token)
+
+    task = asyncio.create_task(room.listen_control('s20', on_stop, on_token))
+    try:
+        await wait_until(lambda: any(sub.channels == {'chat:control:s20'} for sub in room_env.pubsubs))
+        assert await room.broadcast_token('s20', 'fresh') is True
+        await wait_until(lambda: tokens == ['fresh'])
+        assert tokens == ['fresh']
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+async def test_control_channel_still_delivers_a_stop(room_env):
+    stops: list[int] = []
+
+    async def on_stop():
+        stops.append(1)
+
+    async def on_token(token):
+        return None
+
+    task = asyncio.create_task(room.listen_control('s21', on_stop, on_token))
+    try:
+        await wait_until(lambda: any(sub.channels == {'chat:control:s21'} for sub in room_env.pubsubs))
+        await room.broadcast_stop('s21')
+        await wait_until(lambda: stops == [1])
+        assert stops == [1]
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+async def test_a_token_broadcast_without_redis_is_reported(monkeypatch):
+    async def no_redis():
+        return None
+
+    monkeypatch.setattr(room, 'get_redis', no_redis)
+    assert await room.broadcast_token('s22', 'fresh') is False
