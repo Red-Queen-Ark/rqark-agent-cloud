@@ -117,6 +117,7 @@ class ChatHelper:
         self.workspace: Workspace | None = Workspace(user_id, image=SANDBOX_IMAGE_REF) if SANDBOX_ENABLED else None
         self._token_generation = 0
         self.client = _build_client(token)
+        self.client.config.device = user_id
         self.client.on_unauthorized = self._wait_for_fresh_token
         self._writes: set[asyncio.Task] = set()
         self.persisted = False
