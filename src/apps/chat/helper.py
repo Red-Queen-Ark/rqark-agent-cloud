@@ -26,6 +26,7 @@ from src.apps.chat.recover import turn_from_frames
 from src.apps.chat.room import publish
 from src.apps.chat.scope import room_key
 from src.config import CHAT_IDLE_CHECK, CHAT_IDLE_TIMEOUT, CHAT_RETRY_LIMIT, DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_ENABLED, SANDBOX_IMAGE_REF, WORKTREE_SESSIONS
+from src.utils.device import set_device
 from src.utils.redis import get_redis
 
 logger = logging.getLogger(__name__)
@@ -117,7 +118,7 @@ class ChatHelper:
         self.workspace: Workspace | None = Workspace(user_id, image=SANDBOX_IMAGE_REF) if SANDBOX_ENABLED else None
         self._token_generation = 0
         self.client = _build_client(token)
-        self.client.config.device = user_id
+        set_device(self.client.config, user_id)
         self.client.on_unauthorized = self._wait_for_fresh_token
         self._writes: set[asyncio.Task] = set()
         self.persisted = False
