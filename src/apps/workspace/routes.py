@@ -16,6 +16,7 @@ from rqark_sandbox.workspace import Entry, FileTooLargeError, Workspace, Workspa
 from src.apps.workspace import skills
 from src.config import DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_IMAGE_REF, WORKSPACE_MAX_BYTES, WORKSPACE_START_TIMEOUT
 from src.middleware.auth import AuthError, get_bearer, get_current_user
+from src.utils.device import set_device
 
 router = APIRouter(prefix='/workspace', tags=['Workspace'])
 
@@ -63,12 +64,13 @@ async def _workspace(user: dict, token: str, project_id: str | None) -> Workspac
         raise AuthError(401, 'UNAUTHORIZED', 'Authenticated user has no id.')
     workspace = Workspace(user_id, image=SANDBOX_IMAGE_REF)
     if project_id:
-        workspace.subdir = project_subdir(await _project(token, project_id))
+        workspace.subdir = project_subdir(await _project(token, project_id, user_id))
     return workspace
 
 
-async def _project(token: str, project_id: str) -> dict | None:
+async def _project(token: str, project_id: str, device: str = '') -> dict | None:
     config = CloudConfig(url=DATA_CLOUD_URL, api_key=token)
+    set_device(config, device)
     try:
         async with RQArkDataCloudClient(config, timeout=DATA_CLOUD_TIMEOUT) as client:
             return await load_project(client, project_id)
@@ -255,6 +257,7 @@ async def install_skill(body: SkillInstallRequest, user: User, token: Annotated[
     workspace = await _workspace(user, token, None)
     await _ready(workspace)
     config = CloudConfig(url=DATA_CLOUD_URL, api_key=token)
+    set_device(config, str(user.get('id') or ''))
     try:
         async with RQArkDataCloudClient(config, timeout=DATA_CLOUD_TIMEOUT) as client:
             data = await skills.download(client, body.name)
