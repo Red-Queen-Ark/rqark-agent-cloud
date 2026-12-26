@@ -2064,9 +2064,9 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.32" },
     { name = "pywebpush", specifier = ">=2.3.0" },
     { name = "redis", extras = ["hiredis"], specifier = ">=5.2.0" },
-    { name = "rqark-app", specifier = "==0.16.2" },
+    { name = "rqark-app", specifier = "==0.17.0" },
     { name = "rqark-core", specifier = "==0.5.10" },
-    { name = "rqark-sandbox", specifier = "==0.4.9" },
+    { name = "rqark-sandbox", specifier = "==0.4.10" },
     { name = "rqark-voice", specifier = "==0.1.0" },
     { name = "uvicorn", specifier = ">=0.49.0" },
     { name = "websockets", specifier = ">=17.1" },
@@ -2084,7 +2084,7 @@ dev = [
 
 [[package]]
 name = "rqark-app"
-version = "0.16.2"
+version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -2093,9 +2093,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rqark-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/ff/28a4ff32810812b54c7e74ec91eb8f72ff670658c2d8f6a18149bec22391/rqark_app-0.16.2.tar.gz", hash = "sha256:db64521b8990241433736604bc1995beac39e45c3d45c09b9ba8c72cb3aad5e5", size = 168340, upload-time = "2026-12-22T13:23:22.605Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/28/86/4eeff161cf4d95b1bf1de2795f0a11bb3e02dec4f615ee8bbb988ca321fa/rqark_app-0.17.0.tar.gz", hash = "sha256:b14725e32b7bbccf4e10b815c6abe88288638c5c4df16599038fdb40cb3a2802", size = 169980, upload-time = "2026-12-26T09:35:48.357Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/7c/bdc89cb4abf0856f5c3c99da62ee073fbab9a3be52ca69c026e53c073a0d/rqark_app-0.16.2-py3-none-any.whl", hash = "sha256:264ef1233b130378c4d70674332c67be437228715d357f77006a91aab298b2ae", size = 57439, upload-time = "2026-12-22T13:23:21.027Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/e8/ca1752461610d3e4804731a331bea4bd7e97364eab1078d989e8656cce99/rqark_app-0.17.0-py3-none-any.whl", hash = "sha256:f5088a1f53139fcea2f5b86e4b338bec87bca940ff4bcd7f1b552a8e184fcc63", size = 58315, upload-time = "2026-12-26T09:35:46.797Z" },
 ]
 
 [[package]]
@@ -2117,16 +2117,16 @@ wheels = [
 
 [[package]]
 name = "rqark-sandbox"
-version = "0.4.9"
+version = "0.4.10"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docker" },
     { name = "rqark-app" },
     { name = "rqark-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8b/ff/b25cc9aa78ecfd8329142f2d81163256a1fa0993ee495d9899722188c7fe/rqark_sandbox-0.4.9.tar.gz", hash = "sha256:21f3d08dc9201a8adcec8a41c9bd8407d07c8ba3d63142ca29f046f4fddc1369", size = 130760, upload-time = "2026-12-23T09:15:24.78Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bc/0b/36bb069c31dc8032c9785579800e7b4947c4c87f36427a1a6b7c89f21a51/rqark_sandbox-0.4.10.tar.gz", hash = "sha256:bab3f8f34e63bda14754a6e530afeb47687ed295232591d03163f7df1586c02c", size = 130763, upload-time = "2026-12-26T13:31:37.776Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/09/54/940c8586f4518bdb1432365a4cfbd9c0c823f5fb0c6d33eb0851f998faf7/rqark_sandbox-0.4.9-py3-none-any.whl", hash = "sha256:4dbcb7f07ad5a63153f3fb6439e4db0e189204bda832f285c51d39437d5ca6d5", size = 35645, upload-time = "2026-12-23T09:15:23.148Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/78/074778c90b792d5cb341e61411d08d91cc19587952e3c25fb006ad30b701/rqark_sandbox-0.4.10-py3-none-any.whl", hash = "sha256:1a84bb981044d56b6911c2c754a329b87a8ec91108c2d05102c7cdb6ab6c66c5", size = 35652, upload-time = "2026-12-26T13:31:36.321Z" },
 ]
 
 [[package]]
