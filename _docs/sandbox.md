@@ -26,7 +26,7 @@
 | `AgentsMdPrompt` | `cat <workdir>/AGENTS.md`，唔存在回 `None` |
 | `GitProjectPrompt` | 喺 `<workdir>` 跑 git，輸出格式同 core 一致（含 40 行 truncate） |
 | `PlatformPrompt` | 固定講「Linux in a Docker container，`/bin/sh`」（core 用 `sys.platform`，dev 喺 macOS 會講錯） |
-| `WorkspacePrompt` | 直接重用 core 版，只係傳入 `<workdir>`（core 只做字串格式化，唔需要入容器） |
+| `WorkspacePrompt` | 直接重用 core 版，只係傳入 `<workdir>`（core 只做字串格式化，唔需要入容器；prompt 只印 project 目錄名） |
 
 `<workdir>` 係 session 所屬 project 嘅目錄（見下節），冇 project 時等於 `/workspace`。
 
