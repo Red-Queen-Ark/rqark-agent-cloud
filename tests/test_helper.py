@@ -1348,3 +1348,171 @@ async def test_an_opened_session_worktree_is_marked_live(helper_env, monkeypatch
 
     await helper.close()
     assert marked[-1] == ('chat:worktree:u1:s1', 'deleted', 0)
+
+
+
+class FakeTokenResponse:
+    def __init__(self, status_code, body=None):
+        self.status_code = status_code
+        self._body = body or {}
+
+    def json(self):
+        return self._body
+
+
+class FakeTokenClient:
+    requests: list[dict] = []
+    response = FakeTokenResponse(200, {'access_token': 'session-token', 'expires_in': 3600})
+
+    def __init__(self, timeout=None):
+        self.timeout = timeout
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def post(self, url, json=None, headers=None):
+        type(self).requests.append({'url': url, 'json': json, 'headers': headers})
+        return type(self).response
+
+
+@pytest.fixture
+def session_token_env(monkeypatch):
+    FakeTokenClient.requests = []
+    FakeTokenClient.response = FakeTokenResponse(200, {'access_token': 'session-token', 'expires_in': 3600})
+    monkeypatch.setattr(helper_module, 'INTERNAL_TOKEN', 'internal-secret')
+    monkeypatch.setattr(helper_module.httpx, 'AsyncClient', FakeTokenClient)
+    yield
+    FakeTokenClient.requests = []
+
+
+async def test_a_refused_token_is_renewed_from_the_data_cloud(helper_env, session_token_env):
+    helper = helper_module.ChatHelper('s1', 'stale', 'u1')
+
+    await helper._wait_for_fresh_token()
+
+    assert helper.token == 'session-token'
+    assert helper.client.token == 'session-token'
+
+
+async def test_the_renewal_carries_the_internal_secret_and_the_session(helper_env, session_token_env):
+    helper = helper_module.ChatHelper('s1', 'stale', 'u1')
+
+    await helper._wait_for_fresh_token()
+
+    request = FakeTokenClient.requests[0]
+    assert request['url'].endswith('/api/internal/chat/tokens')
+    assert request['headers'] == {'X-Internal-Token': 'internal-secret'}
+    assert request['json'] == {'user_id': 'u1', 'session_id': 's1'}
+
+
+async def test_a_renewed_token_needs_no_socket(helper_env, session_token_env, monkeypatch):
+    asked: list[dict] = []
+
+    async def fake_publish(room, payload):
+        asked.append(payload)
+
+    monkeypatch.setattr(helper_module, 'publish', fake_publish)
+    helper = helper_module.ChatHelper('s1', 'stale', 'u1')
+
+    await helper._wait_for_fresh_token()
+
+    assert asked == []
+
+
+async def test_a_refused_renewal_falls_back_to_the_socket(helper_env, session_token_env, monkeypatch):
+    FakeTokenClient.response = FakeTokenResponse(403, {'error': {'code': 'FORBIDDEN'}})
+    asked: list[dict] = []
+
+    async def fake_publish(room, payload):
+        asked.append(payload)
+
+    monkeypatch.setattr(helper_module, 'publish', fake_publish)
+    monkeypatch.setattr(helper_module, 'TOKEN_REFRESH_WAIT', 0.1)
+    monkeypatch.setattr(helper_module, 'TOKEN_REQUEST_INTERVAL', 0.05)
+    helper = helper_module.ChatHelper('s1', 'stale', 'u1')
+
+    with pytest.raises(DataCloudError) as raised:
+        await helper._wait_for_fresh_token()
+
+    assert raised.value.status_code == 401
+    assert asked[0]['payload'] == {'type': 'token_required', 'content': ''}
+
+
+class BrokenTokenClient(FakeTokenClient):
+    async def post(self, url, json=None, headers=None):
+        raise OSError('cannot reach data cloud')
+
+
+async def test_an_unreachable_data_cloud_falls_back_to_the_socket(helper_env, monkeypatch):
+    monkeypatch.setattr(helper_module, 'INTERNAL_TOKEN', 'internal-secret')
+    monkeypatch.setattr(helper_module.httpx, 'AsyncClient', BrokenTokenClient)
+    monkeypatch.setattr(helper_module, 'TOKEN_REFRESH_WAIT', 0.05)
+    monkeypatch.setattr(helper_module, 'TOKEN_REQUEST_INTERVAL', 0.02)
+    helper = helper_module.ChatHelper('s1', 'stale', 'u1')
+
+    with pytest.raises(DataCloudError) as raised:
+        await helper._wait_for_fresh_token()
+
+    assert raised.value.status_code == 401
+
+
+async def test_chat_starts_on_a_renewed_token(helper_env, session_token_env):
+    helper = helper_module.ChatHelper('s1', 'stale', 'u1')
+
+    await helper.chat('hi', 'p', 'a')
+
+    assert helper.token == 'session-token'
+    assert FakeTokenClient.requests[0]['json'] == {'user_id': 'u1', 'session_id': 's1'}
+
+
+async def test_save_renews_from_the_data_cloud_before_waiting_on_the_socket(helper_env, session_token_env, monkeypatch):
+    monkeypatch.setattr(helper_module, 'TOKEN_REFRESH_WAIT', 0.05)
+
+    class ExpiredClient(FakeClient):
+        def __init__(self, token):
+            super().__init__(token)
+            self.failures = 1
+
+        async def update_session(self, uuid, payload, source=None):
+            self.calls.append('update_session')
+            if self.failures > 0:
+                self.failures -= 1
+                raise DataCloudError(401, 'UNAUTHORIZED', 'token expired')
+            self.updated = payload
+            return {}
+
+    monkeypatch.setattr(helper_module, '_build_client', ExpiredClient)
+    helper = helper_module.ChatHelper('s1', 'stale', 'u1')
+
+    await helper.storage().save(Session(uuid='s1'))
+
+    assert helper.token == 'session-token'
+    assert helper.client.updated is not None
+
+
+async def test_save_waits_out_a_longer_outage(helper_env, monkeypatch):
+    attempts: list[str] = []
+
+    class AwayClient(FakeClient):
+        def __init__(self, token):
+            super().__init__(token)
+            self.left = 5
+
+        async def update_session(self, uuid, payload, source=None):
+            attempts.append('update_session')
+            if self.left > 0:
+                self.left -= 1
+                raise DataCloudError(0, 'REQUEST_FAILED', 'cannot reach data cloud')
+            self.updated = payload
+            return {}
+
+    monkeypatch.setattr(helper_module, '_build_client', AwayClient)
+    monkeypatch.setattr(helper_module, 'SAVE_BACKOFF', 0.001)
+    helper = helper_module.ChatHelper('s1', 't', 'u1')
+
+    await helper.storage().save(Session(uuid='s1'))
+
+    assert attempts == ['update_session'] * 6

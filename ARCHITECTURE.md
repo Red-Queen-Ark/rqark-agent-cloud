@@ -145,7 +145,7 @@ Agent events ──▶ replay.record() (Redis) ──▶ room.publish() (Redis p
 
 | Integration | Direction | Purpose | Reference |
 | --- | --- | --- | --- |
-| rqark-data-cloud | Outbound HTTP | Validate bearer tokens (`users/me`), authorize sessions, load projects, download skills, store chat sessions | `DATA_CLOUD_URL`, `DATA_CLOUD_TIMEOUT` |
+| rqark-data-cloud | Outbound HTTP | Validate bearer tokens (`users/me`), authorize sessions, load projects, download skills, store chat sessions, mint a session-scoped chat token (`POST /api/internal/chat/tokens`) | `DATA_CLOUD_URL`, `DATA_CLOUD_TIMEOUT`, `INTERNAL_TOKEN` |
 | Redis | Outbound | Pub/sub, replay, locks, voice leases, active sessions | `REDIS_URL` / `REDIS_SERVER` / `REDIS_PORT` |
 | Docker daemon | Outbound | Create/manage sandbox workspace containers | `/var/run/docker.sock` |
 | rqark-app / rqark-core | In-process libraries | Agent loop, sessions, provider rotation, event stream | `rqark-app`, `rqark-core` |

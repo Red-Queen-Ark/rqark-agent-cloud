@@ -223,6 +223,7 @@ Connection counts are Redis leases — one key per user, one per slot, `SET NX E
 | `REDIS_URL` | `redis://{server}:{port}/0` | Wins over the two above when set. |
 | `DATA_CLOUD_URL` | `http://localhost:7302` | Where tokens are validated and stored data is read. |
 | `DATA_CLOUD_TIMEOUT` | `30` | Seconds per call to it. |
+| `INTERNAL_TOKEN` | empty | The shared secret rqark-data-cloud expects on `X-Internal-Token`; used to renew a turn's session-scoped token. Without it a turn falls back to asking the socket for a fresh user token. |
 | `CHAT_IDLE_TIMEOUT` | `900` | Seconds a room may sit idle before it is closed. |
 | `CHAT_RETRY_LIMIT` | `5` | Provider failures in a row, with no content between them, that end a turn. Content resets the count, so a flaky model that recovers is not cut off. |
 | `CHAT_IDLE_CHECK` | `5` | How often the sweep looks. |

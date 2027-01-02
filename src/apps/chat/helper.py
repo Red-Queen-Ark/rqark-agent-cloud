@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 from time import monotonic
 
+import httpx
 from rqark_app.app import AgentApp, Session
 from rqark_app.cloud.client import DataCloudError, RQArkDataCloudClient
 from rqark_app.compact import compact_messages
@@ -25,7 +26,7 @@ from src.apps.chat.event import RoomStream, connect_agent_event_to_room, token_r
 from src.apps.chat.recover import turn_from_frames
 from src.apps.chat.room import publish
 from src.apps.chat.scope import room_key
-from src.config import CHAT_IDLE_CHECK, CHAT_IDLE_TIMEOUT, CHAT_RETRY_LIMIT, DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, SANDBOX_ENABLED, SANDBOX_IMAGE_REF, WORKTREE_SESSIONS
+from src.config import CHAT_IDLE_CHECK, CHAT_IDLE_TIMEOUT, CHAT_RETRY_LIMIT, DATA_CLOUD_TIMEOUT, DATA_CLOUD_URL, INTERNAL_TOKEN, SANDBOX_ENABLED, SANDBOX_IMAGE_REF, WORKTREE_SESSIONS
 from src.utils.device import set_device
 from src.utils.redis import get_redis
 
@@ -36,9 +37,9 @@ COMPACT_COMMAND = '/compact'
 TOKEN_REFRESH_WAIT = 90.0
 TOKEN_REFRESH_POLL = 0.05
 TOKEN_REQUEST_INTERVAL = 10.0
-SAVE_ATTEMPTS = 4
+SAVE_ATTEMPTS = 8
 SAVE_BACKOFF = 0.5
-SAVE_BACKOFF_MAX = 4.0
+SAVE_BACKOFF_MAX = 20.0
 WRITE_DRAIN_TIMEOUT = 20.0
 WORKTREE_KEY_TTL = 86400
 _TRANSIENT_STATUS = frozenset({502, 503, 504})
@@ -165,9 +166,45 @@ class ChatHelper:
         except Exception as error:
             logger.warning('token request not delivered session=%s error=%s', self.session_id, error)
 
+    async def _renew_token(self) -> bool:
+        """Asks the data cloud itself for a token scoped to this session.
+
+        The token the socket connected with belongs to the browser, and only the
+        browser can renew it. A turn outlives that: the tab closes, or the user
+        moves to another session, and the turn would sit waiting for a token
+        nobody is going to send. The data cloud signs a replacement for this
+        session when the agent cloud presents the internal secret.
+        """
+        if not INTERNAL_TOKEN:
+            return False
+        url = f'{DATA_CLOUD_URL.rstrip("/")}/api/internal/chat/tokens'
+        payload = {'user_id': self.user_id, 'session_id': self.session_id}
+        try:
+            async with httpx.AsyncClient(timeout=DATA_CLOUD_TIMEOUT) as client:
+                response = await client.post(url, json=payload, headers={'X-Internal-Token': INTERNAL_TOKEN})
+            if response.status_code != 200:
+                logger.warning('session token refused session=%s status=%s', self.session_id, response.status_code)
+                return False
+            token = (response.json() or {}).get('access_token')
+        except Exception as error:
+            logger.warning('session token unavailable session=%s error=%s', self.session_id, error)
+            return False
+        if not isinstance(token, str) or not token:
+            logger.warning('session token answer carried no token session=%s', self.session_id)
+            return False
+        await self.update_token(token)
+        logger.info('session token renewed session=%s', self.session_id)
+        return True
+
+    async def wait_for_fresh_token(self, generation: int, timeout: float) -> bool:
+        """Gets a usable token by whatever route is left: the cloud first, the socket last."""
+        if await self._renew_token():
+            return True
+        return await self.wait_for_token(generation, timeout, ask=True)
+
     async def _wait_for_fresh_token(self) -> None:
         generation = self._token_generation
-        if not await self.wait_for_token(generation, TOKEN_REFRESH_WAIT, ask=True):
+        if not await self.wait_for_fresh_token(generation, TOKEN_REFRESH_WAIT):
             raise DataCloudError(401, 'UNAUTHORIZED', 'the data cloud token expired and no fresh one arrived')
 
     def storage(self) -> CloudStorage:
@@ -322,6 +359,7 @@ class ChatHelper:
 
     async def chat(self, content: str, provider_name: str, agent_name: str, images: list[str] | None = None, replay: list[dict] | None = None) -> Session:
         self.persisted = False
+        await self._renew_token()
         images = list(images) if images else []
         agents = await self.client.list_agents()
         agent_info = next((agent for agent in agents if agent.get('name') == agent_name), None)
@@ -515,7 +553,7 @@ class RefreshingStorage(CloudStorage):
             except DataCloudError as error:
                 if error.status_code == 401:
                     logger.warning('session save refused, waiting for a fresh token session=%s', session.uuid)
-                    if not await self._helper.wait_for_token(generation, TOKEN_REFRESH_WAIT, ask=True):
+                    if not await self._helper.wait_for_fresh_token(generation, TOKEN_REFRESH_WAIT):
                         raise
                     continue
                 if not _transient(error) or attempt == SAVE_ATTEMPTS:
